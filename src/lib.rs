@@ -5,7 +5,7 @@ pub mod theme;
 pub mod updater;
 pub mod views;
 
-use hobel::{App, AppSpec};
+use hobel::{App, AppSpec, Tx};
 use state::State;
 
 pub fn spec() -> AppSpec<State> {
@@ -21,8 +21,15 @@ pub fn spec() -> AppSpec<State> {
             ("snippets", |s| state::demo::apply_scene(s, "snippets")),
             ("forwards", |s| state::demo::apply_scene(s, "forwards")),
         ],
+        poll: Some(poll),
         ..AppSpec::new("OpenTerm", (420.0, 860.0), State::default, views::view)
     }
+}
+
+/// App-wide timer hook. Each feature with a timer chains its own poll here; the result says
+/// whether any of them changed what the view shows.
+fn poll(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
+    views::joystick::poll(s, clock, tx)
 }
 
 pub fn build_app() -> App<State> {

@@ -1,3 +1,4 @@
+pub mod keyboard;
 pub mod model;
 pub mod snippets;
 pub mod ssh_config;
@@ -24,6 +25,10 @@ pub enum CoreError {
 }
 
 pub use model::*;
+pub use keyboard::{
+    decode_macro_escapes, BarKey, JoystickTap, KeyGroup, KeyPreset, KeyboardSettings,
+    JOYSTICK_MAX_SIZE, JOYSTICK_MIN_SIZE,
+};
 pub use snippets::{extract_variables, render_snippet};
 pub use ssh_config::{
     config_to_hosts, format_known_host_line, parse_known_hosts, parse_ssh_config,
