@@ -99,3 +99,46 @@ fn images_scroll_into_history_and_hide_in_alt_screen() {
     assert!(term.visible_placements().is_empty());
     term.feed(b"\x1b[?1049l");
 }
+
+#[test]
+fn selection_text_counts_wide_characters_once_and_joins_wrapped_rows() {
+    let mut term = OpenTerm::new(20, 6, 100);
+    term.feed("ab漢字cd\r\nsecond line".as_bytes());
+    assert_eq!(term.selection_text((0, 0), (0, 7)), "ab漢字cd");
+    assert_eq!(term.selection_text((0, 2), (1, 5)), "漢字cd\nsecond");
+    assert_eq!(term.selection_text((1, 5), (0, 2)), "漢字cd\nsecond", "ends in either order");
+
+    let mut narrow = OpenTerm::new(10, 6, 100);
+    narrow.feed(b"0123456789abcdef");
+    assert_eq!(narrow.selection_text((0, 0), (1, 5)), "0123456789abcdef", "a wrapped line has no break");
+}
+
+#[test]
+fn word_bounds_find_the_run_of_non_blank_cells() {
+    let mut term = OpenTerm::new(30, 6, 100);
+    term.feed("one  two/three 漢字".as_bytes());
+    assert_eq!(term.word_bounds(0, 1), (0, 2));
+    assert_eq!(term.word_bounds(0, 6), (5, 13), "slashes belong to the word");
+    assert_eq!(term.word_bounds(0, 3), (3, 3), "a blank selects itself");
+    assert_eq!(term.word_bounds(0, 16), (15, 18), "wide characters and their spacer cells");
+}
+
+#[test]
+fn combining_marks_stay_on_their_cell() {
+    let mut term = OpenTerm::new(20, 6, 100);
+    term.feed("e\u{301}x".as_bytes());
+    let cells = term.row_cells(0);
+    assert_eq!(cells[0].ch, 'e');
+    assert_eq!(cells[0].zerowidth.as_deref(), Some(&['\u{301}'][..]));
+    assert_eq!(cells[1].ch, 'x');
+}
+
+#[test]
+fn full_screen_programs_are_told_apart_from_the_shell() {
+    let mut term = OpenTerm::new(20, 6, 100);
+    assert!(!term.alt_screen());
+    term.feed(b"\x1b[?1049h\x1b[?1007h");
+    assert!(term.alt_screen() && term.alternate_scroll());
+    term.feed(b"\x1b[?1002h");
+    assert!(term.mouse_reporting() && term.mouse_drag_reporting());
+}

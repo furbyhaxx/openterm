@@ -13,6 +13,8 @@ use openterm_zellij::ZellijState;
 use tokio::sync::{mpsc, oneshot};
 use hobel::TextEdit;
 
+use crate::terminal_view::TerminalViewState;
+
 #[derive(Clone, Debug, Default)]
 pub struct FormEdits {
     pub quick_connect: TextEdit,
@@ -99,6 +101,7 @@ pub struct TerminalSession {
     pub search_query: String,
     pub theme_id: Option<String>,
     pub font_size: Option<u8>,
+    pub view: TerminalViewState,
     pub started_at: DateTime<Utc>,
     /// Cached Hobel pixel handles keyed by `image_id` -> `(generation, Pixels)`.
     pub pixel_cache: HashMap<u32, (u64, Pixels)>,
@@ -136,6 +139,7 @@ impl TerminalSession {
             search_query: String::new(),
             theme_id: None,
             font_size: None,
+            view: TerminalViewState::default(),
             started_at: Utc::now(),
             pixel_cache: HashMap::new(),
             log_buffer: String::new(),
@@ -154,6 +158,7 @@ impl TerminalSession {
 
     pub fn send_resize(&mut self, cols: u16, rows: u16) {
         self.term.resize(cols, rows);
+        self.view.selection = None;
         if let Some(tx) = &self.cmd_tx {
             let _ = tx.try_send(SshCommand::Resize {
                 cols: u32::from(cols),

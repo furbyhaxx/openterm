@@ -96,6 +96,8 @@ pub struct CellSnapshot {
     pub fg: CellColor,
     pub bg: CellColor,
     pub flags: CellStyleFlags,
+    /// Combining marks and other zero-width characters attached to `ch`.
+    pub zerowidth: Option<Box<[char]>>,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -207,6 +209,16 @@ impl OpenTerm {
         *self.term.mode()
     }
 
+    /// Whether the program runs on the alternate screen (full-screen TUIs: less, vim, htop).
+    pub fn alt_screen(&self) -> bool {
+        self.term.mode().contains(TermMode::ALT_SCREEN)
+    }
+
+    /// Whether wheel scrolling on the alternate screen should become arrow keys (DECSET 1007).
+    pub fn alternate_scroll(&self) -> bool {
+        self.term.mode().contains(TermMode::ALTERNATE_SCROLL)
+    }
+
     pub fn app_cursor(&self) -> bool {
         self.term.mode().contains(TermMode::APP_CURSOR)
     }
@@ -219,6 +231,11 @@ impl OpenTerm {
         self.term.mode().intersects(
             TermMode::MOUSE_REPORT_CLICK | TermMode::MOUSE_DRAG | TermMode::MOUSE_MOTION,
         )
+    }
+
+    /// Whether the program asked for motion while a button is held (DECSET 1002 or 1003).
+    pub fn mouse_drag_reporting(&self) -> bool {
+        self.term.mode().intersects(TermMode::MOUSE_DRAG | TermMode::MOUSE_MOTION)
     }
 
     pub fn focus_reporting(&self) -> bool {
@@ -458,6 +475,7 @@ impl OpenTerm {
                 fg: convert_color(cell.fg),
                 bg: convert_color(cell.bg),
                 flags,
+                zerowidth: cell.zerowidth().map(|z| z.into()),
             });
         }
         cells
@@ -471,6 +489,7 @@ impl OpenTerm {
             for col in 0..usize::from(self.cols) {
                 let cell = &grid[Point::new(abs_line, Column(col))];
                 cell.c.hash(&mut hasher);
+                cell.zerowidth().hash(&mut hasher);
                 cell.flags.bits().hash(&mut hasher);
                 color_key(cell.fg).hash(&mut hasher);
                 color_key(cell.bg).hash(&mut hasher);
@@ -536,19 +555,64 @@ impl OpenTerm {
         hits
     }
 
-    pub fn extract_selection(&self, start: (i32, usize), end: (i32, usize)) -> String {
+    /// Text of the cells from `start` to `end` (inclusive, `(absolute line, column)` pairs in
+    /// either order), one line per row and without trailing blanks. Rows the terminal wrapped
+    /// join without a line break; wide characters count once.
+    pub fn selection_text(&self, start: (i32, u16), end: (i32, u16)) -> String {
         let (a, b) = if start <= end { (start, end) } else { (end, start) };
-        let mut lines = Vec::new();
-        for line in a.0..=b.0 {
-            let text = self.line_text(line);
-            let chars: Vec<char> = text.chars().collect();
-            let from = if line == a.0 { a.1.min(chars.len()) } else { 0 };
-            let to = if line == b.0 { (b.1 + 1).min(chars.len()) } else { chars.len() };
-            if from <= to {
-                lines.push(chars[from..to].iter().collect::<String>());
+        let grid = self.term.grid();
+        let history = grid.history_size() as i32;
+        let lines = grid.screen_lines() as i32;
+        let last_col = usize::from(self.cols.saturating_sub(1));
+        let mut out = String::new();
+        for line in a.0.max(-history)..=b.0.min(lines - 1) {
+            let from = if line == a.0 { usize::from(a.1).min(last_col) } else { 0 };
+            let to = if line == b.0 { usize::from(b.1).min(last_col) } else { last_col };
+            let mut text = String::new();
+            let mut wrapped = false;
+            for col in from..=to {
+                let cell = &grid[Point::new(Line(line), Column(col))];
+                wrapped = cell.flags.contains(AlacFlags::WRAPLINE);
+                if cell.flags.contains(AlacFlags::WIDE_CHAR_SPACER) {
+                    continue;
+                }
+                text.push(if cell.c == '\0' { ' ' } else { cell.c });
+                if let Some(z) = cell.zerowidth() {
+                    text.extend(z.iter());
+                }
+            }
+            let joins_next = wrapped && to == last_col;
+            out.push_str(if joins_next { &text } else { text.trim_end() });
+            if line < b.0 && !joins_next {
+                out.push('\n');
             }
         }
-        lines.join("\n")
+        out
+    }
+
+    /// The columns `(first, last)` of the word at `(abs_line, col)`: the run of non-blank cells
+    /// around it, or just `col` itself on a blank.
+    pub fn word_bounds(&self, abs_line: i32, col: u16) -> (u16, u16) {
+        let grid = self.term.grid();
+        if abs_line < -(grid.history_size() as i32) || abs_line >= grid.screen_lines() as i32 || self.cols == 0 {
+            return (col, col);
+        }
+        let blank = |c: u16| {
+            let cell = &grid[Point::new(Line(abs_line), Column(usize::from(c)))];
+            !cell.flags.contains(AlacFlags::WIDE_CHAR_SPACER) && (cell.c == '\0' || cell.c.is_whitespace())
+        };
+        let col = col.min(self.cols - 1);
+        if blank(col) {
+            return (col, col);
+        }
+        let (mut first, mut last) = (col, col);
+        while first > 0 && !blank(first - 1) {
+            first -= 1;
+        }
+        while last + 1 < self.cols && !blank(last + 1) {
+            last += 1;
+        }
+        (first, last)
     }
 }
 
