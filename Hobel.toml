@@ -1,7 +1,7 @@
 [app]
 name = "OpenTerm"
 id = "dev.rune.app_openterm"
-version = "0.1.0"
+version = "0.1.1"
 build_number = 1
 icon = "assets/icon.png"
 schemes = ["openterm", "ssh", "sftp"]

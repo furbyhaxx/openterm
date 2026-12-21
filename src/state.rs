@@ -204,20 +204,29 @@ impl State {
         }
         match parse_quick_connect(&raw) {
             Ok(target) => {
-                let mut host = Host::new(target.hostname.clone(), target.hostname);
-                host.port = target.port;
-                if let Some(u) = target.username {
-                    host.username = u;
-                }
-                if let Some(p) = target.path {
-                    host.default_sftp_path = Some(p);
-                }
-                let id = host.id;
-                let is_sftp = target.protocol == "sftp";
-                self.vault.hosts.insert(0, host);
+                let existing = self.vault.hosts.iter().find(|h| {
+                    h.hostname == target.hostname
+                        && h.port == target.port
+                        && target.username.as_ref().is_none_or(|u| &h.username == u)
+                });
+                let id = if let Some(h) = existing {
+                    h.id
+                } else {
+                    let mut host = Host::new(target.hostname.clone(), target.hostname);
+                    host.port = target.port;
+                    if let Some(u) = target.username {
+                        host.username = u;
+                    }
+                    if let Some(p) = target.path {
+                        host.default_sftp_path = Some(p);
+                    }
+                    let id = host.id;
+                    self.vault.hosts.insert(0, host);
+                    self.persist_vault();
+                    id
+                };
                 self.quick_connect_input.clear();
-                self.persist_vault();
-                if is_sftp {
+                if target.protocol == "sftp" {
                     self.open_sftp_for_host(id);
                 } else {
                     self.connect_host(id, tx);
