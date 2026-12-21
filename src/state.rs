@@ -56,6 +56,8 @@ pub struct State {
     pub last_persist_at: f64,
     pub edits: FormEdits,
     pub vault_dirty_msg: String,
+    /// The terminal keeps the soft keyboard up while this is true (its caret holds the IME).
+    pub soft_keyboard: bool,
 }
 
 impl Default for State {
@@ -97,6 +99,7 @@ impl Default for State {
             demo_scene: false,
             pending_persist: false,
             last_persist_at: 0.0,
+            soft_keyboard: false,
             vault_dirty_msg: String::new(),
             edits: FormEdits {
                 lan_prefix: hobel::TextEdit::new("10.0.55"),
@@ -110,6 +113,11 @@ impl Default for State {
 }
 
 impl State {
+    /// Show or hide the on-screen keyboard over the active terminal.
+    pub fn toggle_soft_keyboard(&mut self) {
+        self.soft_keyboard = !self.soft_keyboard;
+    }
+
     pub fn on_ready(&mut self, handle: AppHandle<State>, tx: &mut Tx) {
         self.handle = Some(handle.clone());
         if self.rt.is_none() {
