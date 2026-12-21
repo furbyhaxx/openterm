@@ -1,6 +1,6 @@
 # OpenTerm (Agent Quick Reference)
 
-- Stack: Rust 2024, Hobel `0.0.26` (`7fdb316d3f2b3ee03a793ffa9cca4d11001a2046`), `russh 0.66`, `russh-sftp 4.0`, `alacritty_terminal 0.26`, `icy_sixel 0.7`, `image 0.25`.
+- Stack: Rust 2024, Hobel `0.0.28` (`4e570830ad868d3af8097fcfcf599157c37f6e17`), `russh 0.66`, `russh-sftp 4.0`, `alacritty_terminal 0.26`, `icy_sixel 0.7`, `image 0.25`.
 - Crates: `crates/openterm-core`, `crates/openterm-zellij`, `crates/openterm-term`, `crates/openterm-ssh`, root `src/`.
 - Entry points: `openterm::build_app()` (`src/lib.rs`), `hobel::android_main!(build_app)`, desktop `src/main.rs`.
 - Preview scenes: `--scene vault|terminal|connections|sftp|settings|keychain|snippets|forwards`.
