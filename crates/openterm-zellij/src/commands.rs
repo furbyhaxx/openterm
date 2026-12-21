@@ -167,7 +167,10 @@ impl ZellijAction {
                 format!("{prefix} rename-tab-by-id {id} {}", shell_quote(name))
             }
             Self::MoveTab { right } => {
-                format!("{prefix} move-tab {}", if *right { "right" } else { "left" })
+                format!(
+                    "{prefix} move-tab {}",
+                    if *right { "right" } else { "left" }
+                )
             }
             Self::NewPaneRight => format!("{prefix} new-pane --direction right"),
             Self::NewPaneDown => format!("{prefix} new-pane --direction down"),

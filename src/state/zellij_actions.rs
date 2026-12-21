@@ -3,15 +3,23 @@
 
 use std::time::{Duration, Instant};
 
+use hobel::Tx;
 use openterm_ssh::{EventsEnd, SshCommand, ZellijNotice};
 use openterm_zellij::{
-    attach_command, hangup_client_script, shell_quote, AltScreenScanner, AttachProbe, ZellijAction,
-    ZellijEffect,
+    AltScreenScanner, AttachProbe, ZellijAction, ZellijEffect, attach_command,
+    hangup_client_script, shell_quote,
 };
 use uuid::Uuid;
 
 use super::{State, TerminalSession};
 
+/// Action labels after which the list of sessions on the host may have changed.
+const SESSION_LABELS: &[&str] = &[
+    "rename session",
+    "kill session",
+    "delete session",
+    "switch session",
+];
 const HANGUP_DETACH: &str = "hangup-detach";
 const HANGUP_SWITCH: &str = "hangup-switch";
 /// How long an attach this app just typed is believed before a probe may contradict it.
@@ -69,7 +77,10 @@ fn invalid_session_name(name: &str) -> Option<&'static str> {
 }
 
 fn first_line(text: &str) -> &str {
-    text.lines().map(str::trim).find(|l| !l.is_empty()).unwrap_or(text)
+    text.lines()
+        .map(str::trim)
+        .find(|l| !l.is_empty())
+        .unwrap_or(text)
 }
 
 impl TerminalSession {
@@ -109,7 +120,6 @@ impl TerminalSession {
         let script = action.to_command_targeting(session, pane.as_deref());
         self.run_zellij_script(script, action.describe())?;
         if action.changes_sessions() {
-            self.send_cmd(SshCommand::ProbeZellijSessions);
             self.request_attachment_probe(900);
         }
         Ok(())
@@ -218,8 +228,8 @@ impl TerminalSession {
                     // The command line says where the client started, not where it is now, so it
                     // is believed only when nothing better is known; the socket usually answers
                     // within seconds, once Zellij has written the session's metadata.
-                    let nothing_known =
-                        self.zellij.active_session.is_none() && self.zellij.pending_session.is_none();
+                    let nothing_known = self.zellij.active_session.is_none()
+                        && self.zellij.pending_session.is_none();
                     if nothing_known {
                         self.adopt_session(&session);
                     }
@@ -410,7 +420,12 @@ impl State {
             self.toast = Some("Not attached to a Zellij session.".into());
             return;
         };
-        let tab = sess.zellij.panes.iter().find(|p| p.id == pane_id).and_then(|p| p.tab_id);
+        let tab = sess
+            .zellij
+            .panes
+            .iter()
+            .find(|p| p.id == pane_id)
+            .and_then(|p| p.tab_id);
         let on_active_tab = sess.zellij.active_tab().map(|t| t.tab_id) == tab;
         let focus = ZellijAction::FocusPaneId(pane_id.to_owned()).to_command(&session);
         let script = match tab {
@@ -426,11 +441,17 @@ impl State {
     }
 
     /// Handles what the Zellij side of a session's connection reports.
-    pub(super) fn handle_zellij_notice(&mut self, session_id: Uuid, notice: ZellijNotice) -> bool {
+    pub(super) fn handle_zellij_notice(
+        &mut self,
+        session_id: Uuid,
+        notice: ZellijNotice,
+        tx: &mut Tx,
+    ) -> bool {
         let Some(sess) = self.sessions.iter_mut().find(|s| s.id == session_id) else {
             return false;
         };
         let mut toast = None;
+        let tab_before = sess.zellij.active_tab().map(|t| t.tab_id);
         match notice {
             ZellijNotice::Detected { version } => {
                 sess.zellij.detected = true;
@@ -481,7 +502,9 @@ impl State {
                 sess.request_attachment_probe(300);
                 toast = Some(match reason {
                     EventsEnd::SessionGone => format!("Zellij session {session} ended."),
-                    EventsEnd::Failed(why) => format!("Zellij session {session}: {}", first_line(&why)),
+                    EventsEnd::Failed(why) => {
+                        format!("Zellij session {session}: {}", first_line(&why))
+                    }
                 });
             }
             ZellijNotice::Snapshot {
@@ -511,8 +534,16 @@ impl State {
                 (_, Err(why)) => {
                     toast = Some(format!("Zellij {label}: {}", first_line(&why)));
                 }
-                (_, Ok(_)) => {}
+                (_, Ok(_)) => {
+                    if SESSION_LABELS.contains(&label.as_str()) {
+                        sess.send_cmd(SshCommand::ProbeZellijSessions);
+                    }
+                }
             },
+        }
+        let tab_after = sess.zellij.active_tab().map(|t| t.tab_id);
+        if let Some(tab_id) = tab_after.filter(|t| Some(*t) != tab_before) {
+            tx.scroll_into_view_in("zj-tabs", format!("zj-tab/{tab_id}"));
         }
         if toast.is_some() {
             self.toast = toast;

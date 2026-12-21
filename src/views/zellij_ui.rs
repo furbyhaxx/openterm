@@ -1,10 +1,10 @@
-use hobel::{col, el, row, text, Color, El, TextEdit};
-use openterm_zellij::{short_age, ZellijAction, ZellijPane, ZellijSession, ZellijTab};
+use hobel::{Color, El, TextEdit, col, el, row, text};
+use openterm_zellij::{ZellijAction, ZellijPane, ZellijSession, ZellijTab, short_age};
 use uuid::Uuid;
 
 use crate::state::zellij_actions::ZellijDialog;
 use crate::state::{State, TerminalSession};
-use crate::theme::{hex, Palette};
+use crate::theme::{Palette, hex};
 use crate::views::modals::backdrop;
 use crate::views::ui::{border_top, mono, single_input, ts, vscroll};
 
@@ -67,7 +67,12 @@ fn mode_pill(sess: &TerminalSession, p: &Palette) -> El {
         .py(4.0)
         .radius(6.0)
         .fill(p.term_key_bg)
-        .child(text(mode.label()).font(mono(12.0, 700.0)).color(color).nowrap())
+        .child(
+            text(mode.label())
+                .font(mono(12.0, 700.0))
+                .color(color)
+                .nowrap(),
+        )
 }
 
 fn tab_pill(sid: Uuid, tab: &ZellijTab, p: &Palette) -> El {
@@ -78,7 +83,11 @@ fn tab_pill(sid: Uuid, tab: &ZellijTab, p: &Palette) -> El {
         .min_w(TOUCH)
         .px(12.0)
         .radius(10.0)
-        .fill(if active { p.term_accent } else { p.term_strip_bg })
+        .fill(if active {
+            p.term_accent
+        } else {
+            p.term_strip_bg
+        })
         .center()
         .label(format!("Tab {}", tab.name))
         .on_press(move |st: &mut State| st.zellij_run(sid, ZellijAction::GoToTabById(tab_id)))
@@ -139,7 +148,11 @@ pub fn zellij_bar(sess: &TerminalSession, p: &Palette) -> El {
                 tabs = tabs.child(tab_pill(sid, tab, p));
             }
         } else {
-            tabs = tabs.child(text("connecting…").font(ts(13.0, 500.0)).color(p.text_muted));
+            tabs = tabs.child(
+                text("connecting…")
+                    .font(ts(13.0, 500.0))
+                    .color(p.text_muted),
+            );
         }
         top = top
             .child(tabs)
@@ -153,8 +166,16 @@ pub fn zellij_bar(sess: &TerminalSession, p: &Palette) -> El {
             .child(button(
                 "zj-actions-toggle",
                 if collapsed { "···" } else { "–" },
-                if collapsed { p.term_key_bg } else { p.term_tab_bg },
-                if collapsed { hex(0xE2E8F0) } else { p.term_accent },
+                if collapsed {
+                    p.term_key_bg
+                } else {
+                    p.term_tab_bg
+                },
+                if collapsed {
+                    hex(0xE2E8F0)
+                } else {
+                    p.term_accent
+                },
                 move |st: &mut State| {
                     if let Some(t) = st.sessions.iter_mut().find(|x| x.id == sid) {
                         t.zellij_link.actions_collapsed = !t.zellij_link.actions_collapsed;
@@ -192,20 +213,71 @@ pub fn zellij_bar(sess: &TerminalSession, p: &Palette) -> El {
                 .gap(6.0)
                 .items_center()
                 .scroll_x()
-                .child(action_button(sid, "zj-split-r", "Split →", ZellijAction::NewPaneRight, false, p))
-                .child(action_button(sid, "zj-split-d", "Split ↓", ZellijAction::NewPaneDown, false, p))
-                .child(action_button(sid, "zj-float-new", "New float", ZellijAction::NewFloatingPane, false, p))
-                .child(action_button(sid, "zj-float", "Floats", ZellijAction::ToggleFloatingPanes, floating, p))
-                .child(action_button(sid, "zj-zoom", "Zoom", ZellijAction::ToggleFullscreen, zoomed, p))
-                .child(action_button(sid, "zj-next-pane", "Next pane", ZellijAction::FocusNextPane, false, p))
-                .child(action_button(sid, "zj-close-pane", "Close pane", ZellijAction::ClosePane, false, p)),
+                .child(action_button(
+                    sid,
+                    "zj-split-r",
+                    "Split →",
+                    ZellijAction::NewPaneRight,
+                    false,
+                    p,
+                ))
+                .child(action_button(
+                    sid,
+                    "zj-split-d",
+                    "Split ↓",
+                    ZellijAction::NewPaneDown,
+                    false,
+                    p,
+                ))
+                .child(action_button(
+                    sid,
+                    "zj-float-new",
+                    "New float",
+                    ZellijAction::NewFloatingPane,
+                    false,
+                    p,
+                ))
+                .child(action_button(
+                    sid,
+                    "zj-float",
+                    "Floats",
+                    ZellijAction::ToggleFloatingPanes,
+                    floating,
+                    p,
+                ))
+                .child(action_button(
+                    sid,
+                    "zj-zoom",
+                    "Zoom",
+                    ZellijAction::ToggleFullscreen,
+                    zoomed,
+                    p,
+                ))
+                .child(action_button(
+                    sid,
+                    "zj-next-pane",
+                    "Next pane",
+                    ZellijAction::FocusNextPane,
+                    false,
+                    p,
+                ))
+                .child(action_button(
+                    sid,
+                    "zj-close-pane",
+                    "Close pane",
+                    ZellijAction::ClosePane,
+                    false,
+                    p,
+                )),
         );
     }
     bar
 }
 
 fn section_title(label: &str, p: &Palette) -> El {
-    text(label.to_owned()).font(ts(13.0, 700.0)).color(p.text_muted)
+    text(label.to_owned())
+        .font(ts(13.0, 700.0))
+        .color(p.text_muted)
 }
 
 fn pane_row(sid: Uuid, pane: &ZellijPane, p: &Palette) -> El {
@@ -217,7 +289,12 @@ fn pane_row(sid: Uuid, pane: &ZellijPane, p: &Palette) -> El {
         (pane.exited, "EXITED"),
     ] {
         if on {
-            badges = badges.child(text(label).font(mono(12.0, 700.0)).color(p.warning).nowrap());
+            badges = badges.child(
+                text(label)
+                    .font(mono(12.0, 700.0))
+                    .color(p.warning)
+                    .nowrap(),
+            );
         }
     }
     row()
@@ -227,14 +304,22 @@ fn pane_row(sid: Uuid, pane: &ZellijPane, p: &Palette) -> El {
         .px(12.0)
         .gap(8.0)
         .radius(10.0)
-        .fill(if pane.focused { p.term_tab_bg } else { p.term_key_bg })
+        .fill(if pane.focused {
+            p.term_tab_bg
+        } else {
+            p.term_key_bg
+        })
         .items_center()
         .label(format!("Focus pane {}", pane.display_title()))
         .on_press(move |st: &mut State| st.zellij_focus_pane(sid, &id))
         .child(
             text(pane.display_title())
                 .font(ts(13.0, if pane.focused { 700.0 } else { 500.0 }))
-                .color(if pane.focused { p.term_accent } else { hex(0xE2E8F0) })
+                .color(if pane.focused {
+                    p.term_accent
+                } else {
+                    hex(0xE2E8F0)
+                })
                 .truncate(),
         )
         .child(el().grow(1.0))
@@ -243,7 +328,11 @@ fn pane_row(sid: Uuid, pane: &ZellijPane, p: &Palette) -> El {
 
 fn tab_row(sid: Uuid, tab: &ZellijTab, p: &Palette) -> El {
     let tab_id = tab.tab_id;
-    let panes = if tab.pane_count == 1 { "1 pane".to_owned() } else { format!("{} panes", tab.pane_count) };
+    let panes = if tab.pane_count == 1 {
+        "1 pane".to_owned()
+    } else {
+        format!("{} panes", tab.pane_count)
+    };
     row()
         .key(format!("zj-tab-row/{tab_id}"))
         .w_full()
@@ -251,7 +340,11 @@ fn tab_row(sid: Uuid, tab: &ZellijTab, p: &Palette) -> El {
         .px(12.0)
         .gap(8.0)
         .radius(10.0)
-        .fill(if tab.active { p.term_tab_bg } else { p.term_key_bg })
+        .fill(if tab.active {
+            p.term_tab_bg
+        } else {
+            p.term_key_bg
+        })
         .items_center()
         .label(format!("Go to tab {}", tab.name))
         .on_press(move |st: &mut State| st.zellij_run(sid, ZellijAction::GoToTabById(tab_id)))
@@ -261,11 +354,20 @@ fn tab_row(sid: Uuid, tab: &ZellijTab, p: &Palette) -> El {
         .child(
             text(tab.name.clone())
                 .font(ts(13.0, if tab.active { 700.0 } else { 500.0 }))
-                .color(if tab.active { p.term_accent } else { hex(0xE2E8F0) })
+                .color(if tab.active {
+                    p.term_accent
+                } else {
+                    hex(0xE2E8F0)
+                })
                 .truncate(),
         )
         .child(el().grow(1.0))
-        .child(text(panes).font(ts(12.0, 500.0)).color(p.text_muted).nowrap())
+        .child(
+            text(panes)
+                .font(ts(12.0, 500.0))
+                .color(p.text_muted)
+                .nowrap(),
+        )
 }
 
 fn button_grid(buttons: Vec<El>) -> El {
@@ -295,12 +397,20 @@ pub fn zellij_panel(sess: &TerminalSession, p: &Palette) -> El {
             col()
                 .w_full()
                 .gap(2.0)
-                .child(text(name.clone()).font(mono(15.0, 700.0)).color(p.term_accent).truncate())
                 .child(
-                    text(format!("{version} · {tabs} tabs · {panes} panes · {}", z.mode.label()))
-                        .font(ts(12.0, 500.0))
-                        .color(p.text_muted)
+                    text(name.clone())
+                        .font(mono(15.0, 700.0))
+                        .color(p.term_accent)
                         .truncate(),
+                )
+                .child(
+                    text(format!(
+                        "{version} · {tabs} tabs · {panes} panes · {}",
+                        z.mode.label()
+                    ))
+                    .font(ts(12.0, 500.0))
+                    .color(p.text_muted)
+                    .truncate(),
                 )
         }
         None => col()
@@ -308,13 +418,10 @@ pub fn zellij_panel(sess: &TerminalSession, p: &Palette) -> El {
             .gap(2.0)
             .child(text("Not attached").font(ts(15.0, 700.0)).color(p.text))
             .child(
-                text(
-                    z.pending_session
-                        .as_ref()
-                        .map_or("Attach to a session to control its tabs and panes.".to_owned(), |n| {
-                            format!("Attaching to {n}…")
-                        }),
-                )
+                text(z.pending_session.as_ref().map_or(
+                    "Attach to a session to control its tabs and panes.".to_owned(),
+                    |n| format!("Attaching to {n}…"),
+                ))
                 .font(ts(12.5, 500.0))
                 .color(p.text_muted)
                 .wrap(),
@@ -373,12 +480,24 @@ pub fn zellij_panel(sess: &TerminalSession, p: &Palette) -> El {
     panel = panel
         .child(section_title("Actions", p))
         .child(button_grid(vec![
-            act("zjp-new-tab", "New tab", ZellijAction::NewTab { name: None }),
+            act(
+                "zjp-new-tab",
+                "New tab",
+                ZellijAction::NewTab { name: None },
+            ),
             act("zjp-split-r", "Split →", ZellijAction::NewPaneRight),
             act("zjp-split-d", "Split ↓", ZellijAction::NewPaneDown),
             act("zjp-float-new", "New float", ZellijAction::NewFloatingPane),
-            act("zjp-float", "Show/hide floats", ZellijAction::ToggleFloatingPanes),
-            act("zjp-embed", "Float/embed pane", ZellijAction::ToggleEmbedOrFloating),
+            act(
+                "zjp-float",
+                "Show/hide floats",
+                ZellijAction::ToggleFloatingPanes,
+            ),
+            act(
+                "zjp-embed",
+                "Float/embed pane",
+                ZellijAction::ToggleEmbedOrFloating,
+            ),
             act("zjp-zoom", "Zoom pane", ZellijAction::ToggleFullscreen),
             act("zjp-sync", "Sync input", ZellijAction::ToggleSyncTab),
             act("zjp-next", "Next pane", ZellijAction::FocusNextPane),
@@ -428,7 +547,13 @@ fn modal_card(p: &Palette) -> El {
         .gap(12.0)
 }
 
-fn input_box(key: &'static str, edit: &TextEdit, placeholder: &'static str, p: &Palette, access: fn(&mut State) -> &mut TextEdit) -> El {
+fn input_box(
+    key: &'static str,
+    edit: &TextEdit,
+    placeholder: &'static str,
+    p: &Palette,
+    access: fn(&mut State) -> &mut TextEdit,
+) -> El {
     el().w_full()
         .min_h(TOUCH)
         .px(12.0)
@@ -467,9 +592,26 @@ fn session_row(sid: Uuid, zs: &ZellijSession, attached_here: bool, p: &Palette) 
         .gap(8.0)
         .radius(12.0)
         .fill(p.bg)
-        .border(1.0, if attached_here { p.term_accent } else { p.border_subtle })
-        .child(text(name.clone()).font(mono(15.0, 700.0)).color(p.text).truncate())
-        .child(text(meta.join(" · ")).font(ts(12.5, 500.0)).color(p.text_muted).truncate())
+        .border(
+            1.0,
+            if attached_here {
+                p.term_accent
+            } else {
+                p.border_subtle
+            },
+        )
+        .child(
+            text(name.clone())
+                .font(mono(15.0, 700.0))
+                .color(p.text)
+                .truncate(),
+        )
+        .child(
+            text(meta.join(" · "))
+                .font(ts(12.5, 500.0))
+                .color(p.text_muted)
+                .truncate(),
+        )
         .child(
             row()
                 .w_full()
@@ -496,7 +638,9 @@ fn session_row(sid: Uuid, zs: &ZellijSession, attached_here: bool, p: &Palette) 
                     p.text,
                     move |st: &mut State| {
                         st.edits.zellij_rename = TextEdit::new(&n_rename);
-                        st.zellij_dialog = Some(ZellijDialog::RenameSession { name: n_rename.clone() });
+                        st.zellij_dialog = Some(ZellijDialog::RenameSession {
+                            name: n_rename.clone(),
+                        });
                     },
                 ))
                 .child(button(
@@ -505,7 +649,10 @@ fn session_row(sid: Uuid, zs: &ZellijSession, attached_here: bool, p: &Palette) 
                     p.surface_elevated,
                     p.danger,
                     move |st: &mut State| {
-                        st.zellij_dialog = Some(ZellijDialog::ConfirmKill { name: n_kill.clone(), exited });
+                        st.zellij_dialog = Some(ZellijDialog::ConfirmKill {
+                            name: n_kill.clone(),
+                            exited,
+                        });
                     },
                 )),
         )
@@ -581,30 +728,50 @@ pub fn zellij_picker_modal(s: &State, p: &Palette) -> Option<El> {
                 .gap(8.0)
                 .items_center()
                 .child(
-                    input_box("zellij-new-session", &s.edits.zellij_new_name, "New session name", p, |st| {
-                        &mut st.edits.zellij_new_name
-                    })
+                    input_box(
+                        "zellij-new-session",
+                        &s.edits.zellij_new_name,
+                        "New session name",
+                        p,
+                        |st| &mut st.edits.zellij_new_name,
+                    )
                     .grow(1.0),
                 )
-                .child(button("zj-create", "Create", p.accent, p.accent_text, move |st: &mut State| {
-                    let name = st.edits.zellij_new_name.text.trim().to_owned();
-                    st.zellij_attach(sid, &name, true);
-                    if st.toast.is_none() {
-                        st.edits.zellij_new_name = TextEdit::default();
-                        st.zellij_picker_open = false;
-                    }
-                })),
+                .child(button(
+                    "zj-create",
+                    "Create",
+                    p.accent,
+                    p.accent_text,
+                    move |st: &mut State| {
+                        let name = st.edits.zellij_new_name.text.trim().to_owned();
+                        st.zellij_attach(sid, &name, true);
+                        if st.toast.is_none() {
+                            st.edits.zellij_new_name = TextEdit::default();
+                            st.zellij_picker_open = false;
+                        }
+                    },
+                )),
         )
         .child(
-            button("zj-picker-close", "Close", p.surface_elevated, p.text_muted, |st: &mut State| {
-                st.zellij_picker_open = false
-            })
+            button(
+                "zj-picker-close",
+                "Close",
+                p.surface_elevated,
+                p.text_muted,
+                |st: &mut State| st.zellij_picker_open = false,
+            )
             .w_full(),
         );
     Some(backdrop(card))
 }
 
-fn menu_row(key: &'static str, label: &'static str, color: Color, p: &Palette, press: impl Fn(&mut State) + 'static) -> El {
+fn menu_row(
+    key: &'static str,
+    label: &'static str,
+    color: Color,
+    p: &Palette,
+    press: impl Fn(&mut State) + 'static,
+) -> El {
     button(key, label, p.surface_elevated, color, press).w_full()
 }
 
@@ -627,67 +794,113 @@ pub fn zellij_dialog_modal(s: &State, p: &Palette) -> Option<El> {
                 .map_or_else(|| "tab".to_owned(), |t| t.name.clone());
             let rename_name = name.clone();
             modal_card(p)
-                .child(text(format!("Tab {name}")).font(ts(18.0, 700.0)).color(p.text).truncate())
-                .child(menu_row("zj-tab-rename", "Rename", p.text, p, move |st: &mut State| {
-                    st.edits.zellij_rename = TextEdit::new(&rename_name);
-                    st.zellij_dialog = Some(ZellijDialog::RenameTab { tab_id });
-                }))
-                .child(menu_row("zj-tab-left", "Move left", p.text, p, move |st: &mut State| {
-                    st.zellij_move_tab(sid, tab_id, false);
-                    st.zellij_dialog = None;
-                }))
-                .child(menu_row("zj-tab-right", "Move right", p.text, p, move |st: &mut State| {
-                    st.zellij_move_tab(sid, tab_id, true);
-                    st.zellij_dialog = None;
-                }))
-                .child(menu_row("zj-tab-close", "Close tab", p.danger, p, move |st: &mut State| {
-                    st.zellij_run(sid, ZellijAction::CloseTabById(tab_id));
-                    st.zellij_dialog = None;
-                }))
+                .child(
+                    text(format!("Tab {name}"))
+                        .font(ts(18.0, 700.0))
+                        .color(p.text)
+                        .truncate(),
+                )
+                .child(menu_row(
+                    "zj-tab-rename",
+                    "Rename",
+                    p.text,
+                    p,
+                    move |st: &mut State| {
+                        st.edits.zellij_rename = TextEdit::new(&rename_name);
+                        st.zellij_dialog = Some(ZellijDialog::RenameTab { tab_id });
+                    },
+                ))
+                .child(menu_row(
+                    "zj-tab-left",
+                    "Move left",
+                    p.text,
+                    p,
+                    move |st: &mut State| {
+                        st.zellij_move_tab(sid, tab_id, false);
+                        st.zellij_dialog = None;
+                    },
+                ))
+                .child(menu_row(
+                    "zj-tab-right",
+                    "Move right",
+                    p.text,
+                    p,
+                    move |st: &mut State| {
+                        st.zellij_move_tab(sid, tab_id, true);
+                        st.zellij_dialog = None;
+                    },
+                ))
+                .child(menu_row(
+                    "zj-tab-close",
+                    "Close tab",
+                    p.danger,
+                    p,
+                    move |st: &mut State| {
+                        st.zellij_run(sid, ZellijAction::CloseTabById(tab_id));
+                        st.zellij_dialog = None;
+                    },
+                ))
                 .child(cancel())
         }
         ZellijDialog::RenameTab { tab_id } => {
             let tab_id = *tab_id;
             modal_card(p)
                 .child(text("Rename tab").font(ts(18.0, 700.0)).color(p.text))
-                .child(input_box("zellij-rename", &s.edits.zellij_rename, "Tab name", p, |st| {
-                    &mut st.edits.zellij_rename
-                }))
+                .child(input_box(
+                    "zellij-rename",
+                    &s.edits.zellij_rename,
+                    "Tab name",
+                    p,
+                    |st| &mut st.edits.zellij_rename,
+                ))
                 .child(
-                    row()
-                        .w_full()
-                        .gap(8.0)
-                        .child(cancel().grow(1.0))
-                        .child(
-                            button("zj-rename-save", "Save", p.accent, p.accent_text, move |st: &mut State| {
+                    row().w_full().gap(8.0).child(cancel().grow(1.0)).child(
+                        button(
+                            "zj-rename-save",
+                            "Save",
+                            p.accent,
+                            p.accent_text,
+                            move |st: &mut State| {
                                 let name = st.edits.zellij_rename.text.clone();
                                 st.zellij_rename_tab(sid, tab_id, &name);
                                 st.zellij_dialog = None;
-                            })
-                            .grow(1.0),
-                        ),
+                            },
+                        )
+                        .grow(1.0),
+                    ),
                 )
         }
         ZellijDialog::RenameSession { name } => {
             let old = name.clone();
             modal_card(p)
-                .child(text(format!("Rename {name}")).font(ts(18.0, 700.0)).color(p.text).truncate())
-                .child(input_box("zellij-rename", &s.edits.zellij_rename, "Session name", p, |st| {
-                    &mut st.edits.zellij_rename
-                }))
                 .child(
-                    row()
-                        .w_full()
-                        .gap(8.0)
-                        .child(cancel().grow(1.0))
-                        .child(
-                            button("zj-rename-save", "Save", p.accent, p.accent_text, move |st: &mut State| {
+                    text(format!("Rename {name}"))
+                        .font(ts(18.0, 700.0))
+                        .color(p.text)
+                        .truncate(),
+                )
+                .child(input_box(
+                    "zellij-rename",
+                    &s.edits.zellij_rename,
+                    "Session name",
+                    p,
+                    |st| &mut st.edits.zellij_rename,
+                ))
+                .child(
+                    row().w_full().gap(8.0).child(cancel().grow(1.0)).child(
+                        button(
+                            "zj-rename-save",
+                            "Save",
+                            p.accent,
+                            p.accent_text,
+                            move |st: &mut State| {
                                 let new = st.edits.zellij_rename.text.clone();
                                 st.zellij_rename_session(sid, &old, &new);
                                 st.zellij_dialog = None;
-                            })
-                            .grow(1.0),
-                        ),
+                            },
+                        )
+                        .grow(1.0),
+                    ),
                 )
         }
         ZellijDialog::ConfirmKill { name, exited } => {
@@ -698,20 +911,32 @@ pub fn zellij_dialog_modal(s: &State, p: &Palette) -> Option<El> {
                 ("Kill", "Everything running inside it stops.")
             };
             modal_card(p)
-                .child(text(format!("{verb} {name}?")).font(ts(18.0, 700.0)).color(p.text).truncate())
-                .child(text(detail).font(ts(13.0, 500.0)).color(p.text_muted).wrap())
                 .child(
-                    row()
-                        .w_full()
-                        .gap(8.0)
-                        .child(cancel().grow(1.0))
-                        .child(
-                            button("zj-kill-confirm", verb, p.danger, hex(0xFFFFFF), move |st: &mut State| {
+                    text(format!("{verb} {name}?"))
+                        .font(ts(18.0, 700.0))
+                        .color(p.text)
+                        .truncate(),
+                )
+                .child(
+                    text(detail)
+                        .font(ts(13.0, 500.0))
+                        .color(p.text_muted)
+                        .wrap(),
+                )
+                .child(
+                    row().w_full().gap(8.0).child(cancel().grow(1.0)).child(
+                        button(
+                            "zj-kill-confirm",
+                            verb,
+                            p.danger,
+                            hex(0xFFFFFF),
+                            move |st: &mut State| {
                                 st.zellij_kill_session(sid, &target, exited);
                                 st.zellij_dialog = None;
-                            })
-                            .grow(1.0),
-                        ),
+                            },
+                        )
+                        .grow(1.0),
+                    ),
                 )
         }
     };

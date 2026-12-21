@@ -13,8 +13,8 @@ mod tests;
 
 pub use altscreen::AltScreenScanner;
 pub use commands::{
-    attach_command, events_script, exec_script, hangup_client_script, list_panes_script, list_tabs_script, shell_quote,
-    ZellijAction, DETECT_SCRIPT, LIST_SESSIONS_SCRIPT,
+    DETECT_SCRIPT, LIST_SESSIONS_SCRIPT, ZellijAction, attach_command, events_script, exec_script,
+    hangup_client_script, list_panes_script, list_tabs_script, shell_quote,
 };
 pub use model::{
     ZellijClient, ZellijError, ZellijEvent, ZellijInputMode, ZellijPane, ZellijSession, ZellijTab,
@@ -23,7 +23,7 @@ pub use parse::{
     parse_event_line, parse_list_panes, parse_list_sessions, parse_list_tabs, short_age,
 };
 pub use probe::{
-    action_failure, parse_attach_probe, parse_sessions_probe, parse_version, session_from_args,
-    AttachProbe, AttachedClient, ATTACH_PROBE_SCRIPT, SESSIONS_PROBE_SCRIPT,
+    ATTACH_PROBE_SCRIPT, AttachProbe, AttachedClient, SESSIONS_PROBE_SCRIPT, action_failure,
+    parse_attach_probe, parse_sessions_probe, parse_version, session_from_args,
 };
 pub use state::{ZellijEffect, ZellijState};

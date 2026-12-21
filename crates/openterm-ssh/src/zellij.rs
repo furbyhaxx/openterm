@@ -4,18 +4,18 @@
 use std::time::{Duration, Instant};
 
 use openterm_zellij::{
-    action_failure, events_script, exec_script, list_panes_script, list_tabs_script,
-    parse_attach_probe, parse_event_line, parse_list_panes, parse_list_sessions, parse_list_tabs,
-    parse_sessions_probe, parse_version, AttachProbe, ZellijEvent, ZellijPane, ZellijSession,
-    ZellijTab, ATTACH_PROBE_SCRIPT, DETECT_SCRIPT, LIST_SESSIONS_SCRIPT, SESSIONS_PROBE_SCRIPT,
+    ATTACH_PROBE_SCRIPT, AttachProbe, DETECT_SCRIPT, LIST_SESSIONS_SCRIPT, SESSIONS_PROBE_SCRIPT,
+    ZellijEvent, ZellijPane, ZellijSession, ZellijTab, action_failure, events_script, exec_script,
+    list_panes_script, list_tabs_script, parse_attach_probe, parse_event_line, parse_list_panes,
+    parse_list_sessions, parse_list_tabs, parse_sessions_probe, parse_version,
 };
-use russh::client::Handle;
 use russh::ChannelMsg;
+use russh::client::Handle;
 use tokio::sync::mpsc;
 
+use crate::SshError;
 use crate::auth::HostKeyChecker;
 use crate::session::SshEvent;
-use crate::SshError;
 
 /// How long one exec channel may run before it is given up on.
 const EXEC_TIMEOUT: Duration = Duration::from_secs(20);
@@ -38,10 +38,7 @@ pub enum ZellijNotice {
     /// Which session the PTY's `zellij` client is attached to.
     Attachment(AttachProbe),
     /// One event of a session's stream.
-    Event {
-        session: String,
-        event: ZellijEvent,
-    },
+    Event { session: String, event: ZellijEvent },
     /// The events stream of a session ended for good.
     EventsEnded { session: String, reason: EventsEnd },
     /// Tabs and panes read with `list-tabs` and `list-panes`.
@@ -137,7 +134,11 @@ pub async fn detect(conn: &Conn, tx: &mpsc::Sender<SshEvent>) {
 /// Lists the host's sessions with their client counts.
 pub async fn probe_sessions(conn: &Conn, tx: &mpsc::Sender<SshEvent>) {
     if let Ok(out) = exec_capture(conn, SESSIONS_PROBE_SCRIPT).await {
-        notify(tx, ZellijNotice::Sessions(parse_sessions_probe(&out.stdout))).await;
+        notify(
+            tx,
+            ZellijNotice::Sessions(parse_sessions_probe(&out.stdout)),
+        )
+        .await;
     }
 }
 
@@ -181,7 +182,17 @@ pub async fn resync(conn: &Conn, tx: &mpsc::Sender<SshEvent>, session: String) {
             Ok((tabs, panes))
         });
     match parsed {
-        Ok((tabs, panes)) => notify(tx, ZellijNotice::Snapshot { session, tabs, panes }).await,
+        Ok((tabs, panes)) => {
+            notify(
+                tx,
+                ZellijNotice::Snapshot {
+                    session,
+                    tabs,
+                    panes,
+                },
+            )
+            .await
+        }
         Err(why) => {
             notify(
                 tx,

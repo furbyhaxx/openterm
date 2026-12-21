@@ -403,7 +403,7 @@ impl State {
                 });
                 true
             }
-            SshEvent::Zellij(notice) => self.handle_zellij_notice(session_id, notice),
+            SshEvent::Zellij(notice) => self.handle_zellij_notice(session_id, notice, tx),
             SshEvent::Error(msg) => {
                 sess.status = ConnectionStatus::Error;
                 sess.status_text = msg.clone();

@@ -1,5 +1,5 @@
-use hobel::test::TestApp;
 use hobel::TouchPhase;
+use hobel::test::TestApp;
 use openterm_ssh::SshCommand;
 use tokio::sync::mpsc;
 
@@ -7,11 +7,16 @@ use crate::state::zellij_actions::ZellijDialog;
 use crate::state::{KeyboardAddonTab, State};
 
 fn demo_state() -> (State, mpsc::Receiver<SshCommand>) {
-    let mut state = State::default();
-    state.demo_scene = true;
+    let mut state = State {
+        demo_scene: true,
+        ..State::default()
+    };
     crate::state::demo::apply_scene(&mut state, "terminal");
     let (tx, rx) = mpsc::channel(64);
-    let sess = state.sessions.first_mut().expect("the terminal scene has a session");
+    let sess = state
+        .sessions
+        .first_mut()
+        .expect("the terminal scene has a session");
     sess.cmd_tx = Some(tx);
     state.active_session = Some(sess.id);
     (state, rx)
@@ -59,7 +64,10 @@ fn tapping_a_tab_in_the_bar_switches_to_it_on_the_attached_session() {
     app.settle();
     assert_eq!(
         scripts(&mut rx),
-        [("zellij --session main action go-to-tab-by-id 2".to_owned(), "switch tab".to_owned())]
+        [(
+            "zellij --session main action go-to-tab-by-id 2".to_owned(),
+            "switch tab".to_owned()
+        )]
     );
 }
 
@@ -71,14 +79,23 @@ fn long_pressing_a_tab_opens_its_menu_and_closing_goes_by_tab_id() {
     app.advance(0.7);
     app.runtime_mut().touch(7, TouchPhase::Ended, x, y, 0.8);
     app.settle();
-    assert_eq!(app.state().zellij_dialog, Some(ZellijDialog::TabMenu { tab_id: 1 }));
-    assert!(scripts(&mut rx).is_empty(), "a long press must not also switch tabs");
+    assert_eq!(
+        app.state().zellij_dialog,
+        Some(ZellijDialog::TabMenu { tab_id: 1 })
+    );
+    assert!(
+        scripts(&mut rx).is_empty(),
+        "a long press must not also switch tabs"
+    );
 
     app.tap_key("zj-tab-close");
     app.settle();
     assert_eq!(
         scripts(&mut rx),
-        [("zellij --session main action close-tab-by-id 1".to_owned(), "close tab".to_owned())]
+        [(
+            "zellij --session main action close-tab-by-id 1".to_owned(),
+            "close tab".to_owned()
+        )]
     );
     assert!(app.state().zellij_dialog.is_none());
 }
@@ -91,11 +108,19 @@ fn the_picker_lists_sessions_and_creating_one_types_the_attach_into_the_shell() 
         state.open_zellij_picker();
     });
     for name in ["main", "deploy", "old-build"] {
-        assert!(app.find_key(&format!("zj-session/{name}")).is_some(), "row for {name}");
+        assert!(
+            app.find_key(&format!("zj-session/{name}")).is_some(),
+            "row for {name}"
+        );
     }
-    assert!(app.find_text("Resurrect").is_some(), "an exited session is offered for resurrection");
+    assert!(
+        app.find_text("Resurrect").is_some(),
+        "an exited session is offered for resurrection"
+    );
 
-    mutate(&mut app, |state| state.edits.zellij_new_name = hobel::TextEdit::new("ci"));
+    mutate(&mut app, |state| {
+        state.edits.zellij_new_name = hobel::TextEdit::new("ci")
+    });
     app.tap_key("zj-create");
     app.settle();
     let typed: Vec<String> = std::iter::from_fn(|| rx.try_recv().ok())
@@ -115,7 +140,10 @@ fn killing_a_session_asks_first() {
     scripts(&mut rx);
     app.tap_key("zj-kill/deploy");
     app.settle();
-    assert!(scripts(&mut rx).is_empty(), "nothing is killed before the confirmation");
+    assert!(
+        scripts(&mut rx).is_empty(),
+        "nothing is killed before the confirmation"
+    );
     assert!(app.find_text("Kill deploy?").is_some());
 
     app.tap_key("zj-kill-confirm");
@@ -129,16 +157,24 @@ fn killing_a_session_asks_first() {
 #[test]
 fn the_panel_lists_the_active_tabs_panes_and_focuses_one_by_tap() {
     let (mut app, mut rx) = demo_tablet();
-    mutate(&mut app, |state| state.sessions[0].addon = KeyboardAddonTab::Zellij);
+    mutate(&mut app, |state| {
+        state.sessions[0].addon = KeyboardAddonTab::Zellij
+    });
     assert!(app.find_key("zj-pane/terminal_1").is_some());
     assert!(app.find_key("zj-pane/terminal_2").is_some());
-    assert!(app.find_key("zj-pane/terminal_3").is_none(), "panes of other tabs are not listed");
+    assert!(
+        app.find_key("zj-pane/terminal_3").is_none(),
+        "panes of other tabs are not listed"
+    );
 
     app.tap_key("zj-pane/terminal_2");
     app.settle();
     assert_eq!(
         scripts(&mut rx),
-        [("zellij --session main action focus-pane-id terminal_2".to_owned(), "focus pane".to_owned())]
+        [(
+            "zellij --session main action focus-pane-id terminal_2".to_owned(),
+            "focus pane".to_owned()
+        )]
     );
 }
 

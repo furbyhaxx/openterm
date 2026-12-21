@@ -76,7 +76,8 @@ fn bool_of(obj: &serde_json::Map<String, Value>, keys: &[&str]) -> bool {
 }
 
 fn str_of<'a>(obj: &'a serde_json::Map<String, Value>, keys: &[&str]) -> Option<&'a str> {
-    keys.iter().find_map(|k| obj.get(*k).and_then(Value::as_str))
+    keys.iter()
+        .find_map(|k| obj.get(*k).and_then(Value::as_str))
 }
 
 fn count_of(obj: &serde_json::Map<String, Value>, key: &str) -> usize {
@@ -293,10 +294,7 @@ pub fn parse_event_line(line: &str) -> Result<Option<ZellijEvent>, ZellijError> 
         "tab_moved" => match tab_id() {
             Some(tab_id) => ZellijEvent::TabMoved {
                 tab_id,
-                position: data
-                    .get("position")
-                    .and_then(Value::as_u64)
-                    .unwrap_or(0) as usize,
+                position: data.get("position").and_then(Value::as_u64).unwrap_or(0) as usize,
             },
             None => return Ok(None),
         },
