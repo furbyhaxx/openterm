@@ -22,7 +22,7 @@ pub struct SshConfigEntry {
     pub set_env: Vec<(String, String)>,
 }
 
-fn split_key_value(line: &str) -> Option<(&str, &str)> {
+pub(crate) fn split_key_value(line: &str) -> Option<(&str, &str)> {
     let trimmed = line.trim();
     if trimmed.is_empty() || trimmed.starts_with('#') {
         return None;

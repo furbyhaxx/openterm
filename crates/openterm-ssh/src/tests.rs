@@ -9,8 +9,8 @@ mod tests {
     use tokio::sync::mpsc;
 
     use crate::{
-        connect_and_run_pty, exec_once, SftpClient, SshAuthMethod, SshCommand, SshConnectSpec,
-        SshEvent,
+        connect_and_discover, connect_and_run_pty, discover, exec_once, DiscoverOptions, LocalFs,
+        SftpClient, SshAuthMethod, SshCommand, SshConnectSpec, SshEvent,
     };
 
     fn local_spec(auto_trust: bool) -> SshConnectSpec {
@@ -30,6 +30,60 @@ mod tests {
             auto_trust_unknown: auto_trust,
             ..SshConnectSpec::default()
         }
+    }
+
+    #[tokio::test]
+    #[ignore = "requires local sshd and user ~/.ssh/id_ed25519"]
+    async fn live_remote_discovery_matches_the_account_files() {
+        let bundle_dir = std::env::temp_dir().join(format!("openterm-live-{}", uuid::Uuid::new_v4().simple()));
+        std::fs::create_dir_all(&bundle_dir).expect("scratch dir");
+        let bundle = bundle_dir.join("live.openterm.enc");
+        let vault = openterm_core::Vault::default();
+        std::fs::write(&bundle, openterm_core::encrypt_vault(&vault, "live-test").unwrap()).unwrap();
+        let options = DiscoverOptions {
+            extra_vault_paths: vec![bundle.to_string_lossy().into_owned()],
+        };
+        let found = connect_and_discover(&local_spec(true), None, &options)
+            .await
+            .expect("remote discovery over SFTP should succeed");
+
+        // The server is this machine, so its file system is the oracle.
+        let oracle = discover(&LocalFs::from_env().expect("HOME set"), &options)
+            .await
+            .expect("local discovery");
+
+        let config = found.config.as_ref().expect("~/.ssh/config on the server");
+        let known = found.known_hosts.as_ref().expect("~/.ssh/known_hosts on the server");
+        let key_names: Vec<&str> = found.keys.iter().map(|k| k.name.as_str()).collect();
+        eprintln!(
+            "remote discovery: home={} config_hosts={} included_files={} known_hosts={} (hashed {}) keys={:?} vaults={}",
+            found.home,
+            config.host_count,
+            config.included_files.len(),
+            known.entries,
+            known.hashed,
+            key_names,
+            found.vaults.len()
+        );
+
+        let local_config = oracle.config.as_ref().expect("local config");
+        assert!(config.host_count > 0, "expected hosts in ~/.ssh/config");
+        assert_eq!(config.host_count, local_config.host_count);
+        assert_eq!(config.included_files, local_config.included_files);
+        assert_eq!(known.entries, oracle.known_hosts.as_ref().unwrap().entries);
+        let mut oracle_keys: Vec<&str> = oracle.keys.iter().map(|k| k.name.as_str()).collect();
+        let mut remote_keys = key_names.clone();
+        oracle_keys.sort_unstable();
+        remote_keys.sort_unstable();
+        assert_eq!(remote_keys, oracle_keys);
+        assert!(!remote_keys.is_empty(), "expected at least one private key in ~/.ssh");
+
+        let found_bundle = found.vaults.iter().find(|v| v.name == "live.openterm.enc").expect("extra vault path is read");
+        assert_eq!(
+            openterm_core::decrypt_vault(&found_bundle.bytes, "live-test").unwrap().hosts.len(),
+            vault.hosts.len()
+        );
+        let _ = std::fs::remove_dir_all(&bundle_dir);
     }
 
     #[tokio::test]

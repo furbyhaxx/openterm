@@ -1,4 +1,5 @@
 pub mod demo;
+pub mod import_wizard;
 pub mod sftp_actions;
 pub mod ssh_actions;
 pub mod types;
@@ -10,13 +11,14 @@ use std::sync::Arc;
 use chrono::Utc;
 use hobel::{AppHandle, Tx};
 use openterm_core::{
-    config_to_hosts, parse_known_hosts, parse_quick_connect, render_snippet, Host, KeyKind,
-    PortForwardRule, Snippet, Tombstone, Vault, ZellijPolicy,
+    parse_quick_connect, render_snippet, Host, KeyKind, PortForwardRule, Snippet, Tombstone,
+    Vault, ZellijPolicy,
 };
-use openterm_ssh::{generate_keypair, load_default_local_keys, TransferProgress};
+use openterm_ssh::{generate_keypair, TransferProgress};
 use uuid::Uuid;
 
 use crate::updater::UpdaterState;
+pub use import_wizard::ImportWizard;
 pub use types::*;
 
 pub struct State {
@@ -58,6 +60,7 @@ pub struct State {
     pub vault_dirty_msg: String,
     /// The terminal keeps the soft keyboard up while this is true (its caret holds the IME).
     pub soft_keyboard: bool,
+    pub import_wizard: ImportWizard,
 }
 
 impl Default for State {
@@ -100,6 +103,7 @@ impl Default for State {
             pending_persist: false,
             last_persist_at: 0.0,
             soft_keyboard: false,
+            import_wizard: ImportWizard::default(),
             vault_dirty_msg: String::new(),
             edits: FormEdits {
                 lan_prefix: hobel::TextEdit::new("10.0.55"),
@@ -134,13 +138,13 @@ impl State {
             hobel::task::spawn("vault-load", move || {
                 let loaded = crate::platform::load_vault_from_disk();
                 let saved_pw = crate::platform::load_sync_passphrase();
+                let local_source = crate::platform::local_ssh_available();
                 h.update_if(move |state, tx| {
                     if let Some(v) = loaded {
                         state.updater.enabled = v.settings.auto_update_enabled;
                         state.vault = v;
-                    } else {
-                        state.import_local_ssh_config_silent();
                     }
+                    state.import_wizard.local_source = local_source;
                     if let Some(pw) = saved_pw {
                         state.edits.sync_pass = hobel::TextEdit::new(&pw);
                         state.sync_draft.passphrase = pw;
@@ -173,58 +177,6 @@ impl State {
             let _ = crate::platform::save_vault_to_disk(&snapshot);
         })
         .ok();
-    }
-
-    pub fn import_local_ssh_config_silent(&mut self) -> usize {
-        let mut added = 0usize;
-        if let Ok(cfg) = crate::platform::read_local_ssh_config() {
-            let (hosts, forwards) = config_to_hosts(&cfg);
-            for h in hosts {
-                if !self
-                    .vault
-                    .hosts
-                    .iter()
-                    .any(|e| e.label == h.label && e.hostname == h.hostname)
-                {
-                    self.vault.hosts.push(h);
-                    added += 1;
-                }
-            }
-            for f in forwards {
-                self.vault.port_forwards.push(f);
-            }
-        }
-        if let Ok(kh) = crate::platform::read_local_known_hosts() {
-            let entries = parse_known_hosts(&kh);
-            for entry in entries {
-                if !self
-                    .vault
-                    .known_hosts
-                    .iter()
-                    .any(|k| k.host_pattern == entry.host_pattern && k.algorithm == entry.algorithm)
-                {
-                    self.vault.known_hosts.push(entry);
-                }
-            }
-        }
-        for k in load_default_local_keys() {
-            if !self.vault.keys.iter().any(|e| e.label == k.label) {
-                self.vault.keys.push(k);
-            }
-        }
-        if added > 0 {
-            self.persist_vault();
-        }
-        added
-    }
-
-    pub fn import_local_ssh_config_manual(&mut self) {
-        let added = self.import_local_ssh_config_silent();
-        self.toast = Some(if added > 0 {
-            format!("Imported {added} hosts from ~/.ssh/config")
-        } else {
-            "No new hosts found in ~/.ssh/config".into()
-        });
     }
 
     pub fn quick_connect(&mut self, tx: &mut Tx) {

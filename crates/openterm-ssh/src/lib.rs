@@ -1,6 +1,7 @@
 pub mod auth;
 pub mod discover;
 pub mod forward;
+pub mod remote_import;
 pub mod session;
 pub mod sftp;
 pub mod sync;
@@ -35,11 +36,15 @@ pub enum SshError {
 }
 
 pub use auth::{
-    expand_tilde, generate_keypair, import_key_pem, load_default_local_keys, load_ssh_key,
+    expand_tilde, generate_keypair, import_key_pem, load_ssh_key,
     public_key_fingerprint_sha256, GeneratedKey, HostKeyPromptInfo, HostKeyVerdict,
 };
 pub use discover::scan_subnet_ssh;
 pub use forward::{spawn_port_forward, ForwardHandle, ForwardStats};
+pub use remote_import::{
+    connect_and_discover, discover, DirEntry, DiscoverOptions, DiscoveredConfig, DiscoveredKey,
+    DiscoveredKnownHosts, DiscoveredVault, FileData, LocalFs, RemoteDiscovery, RemoteFs,
+};
 pub use session::{
     connect_and_run_pty, exec_once, run_zellij_events, SshAuthMethod, SshCommand, SshConnectSpec,
     SshEvent,

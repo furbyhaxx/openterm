@@ -1,4 +1,4 @@
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::sync::Arc;
 
 use chrono::Utc;
@@ -172,6 +172,19 @@ pub fn public_key_fingerprint_sha256(openssh_pub: &str) -> Result<String, SshErr
     Ok(pk.fingerprint(HashAlg::Sha256).to_string())
 }
 
+pub(crate) fn key_kind(algorithm: &Algorithm) -> KeyKind {
+    match algorithm {
+        Algorithm::Ed25519 => KeyKind::Ed25519,
+        Algorithm::Ecdsa { curve } => match curve {
+            ssh_key::EcdsaCurve::NistP256 => KeyKind::EcdsaP256,
+            ssh_key::EcdsaCurve::NistP384 => KeyKind::EcdsaP384,
+            _ => KeyKind::Unknown,
+        },
+        Algorithm::Rsa { .. } => KeyKind::Rsa,
+        _ => KeyKind::Unknown,
+    }
+}
+
 /// Parses an OpenSSH/PEM private key into a vault [`SshKeyRecord`].
 pub fn import_key_pem(
     label: impl Into<String>,
@@ -181,16 +194,7 @@ pub fn import_key_pem(
     let key = decode_secret_key(pem, passphrase)
         .map_err(|e| SshError::Ssh(format!("invalid SSH private key: {e}")))?;
     let public_key = key.public_key();
-    let kind = match key.algorithm() {
-        Algorithm::Ed25519 => KeyKind::Ed25519,
-        Algorithm::Ecdsa { curve } => match curve {
-            ssh_key::EcdsaCurve::NistP256 => KeyKind::EcdsaP256,
-            ssh_key::EcdsaCurve::NistP384 => KeyKind::EcdsaP384,
-            _ => KeyKind::Unknown,
-        },
-        Algorithm::Rsa { .. } => KeyKind::Rsa,
-        _ => KeyKind::Unknown,
-    };
+    let kind = key_kind(&key.algorithm());
     let fingerprint_sha256 = public_key.fingerprint(HashAlg::Sha256).to_string();
     let public_key_openssh = public_key
         .to_openssh()
@@ -283,45 +287,4 @@ pub fn generate_keypair(label: impl Into<String>, kind: KeyKind) -> Result<Gener
             updated_at: Utc::now(),
         },
     })
-}
-
-/// Loads local desktop `~/.ssh/id_*` keys (best-effort; skips unreadable/encrypted files).
-pub fn load_default_local_keys() -> Vec<SshKeyRecord> {
-    let Some(home) = std::env::var_os("HOME") else {
-        return Vec::new();
-    };
-    let ssh_dir = Path::new(&home).join(".ssh");
-    let mut out = Vec::new();
-    for name in ["id_ed25519", "id_ecdsa", "id_rsa"] {
-        let p = ssh_dir.join(name);
-        if !p.is_file() {
-            continue;
-        }
-        let pub_path = ssh_dir.join(format!("{name}.pub"));
-        let pub_text = std::fs::read_to_string(&pub_path).ok().unwrap_or_default();
-        let fp = if !pub_text.is_empty() {
-            public_key_fingerprint_sha256(&pub_text).unwrap_or_default()
-        } else {
-            String::new()
-        };
-        let kind = match name {
-            "id_ed25519" => KeyKind::Ed25519,
-            "id_ecdsa" => KeyKind::EcdsaP256,
-            "id_rsa" => KeyKind::Rsa,
-            _ => KeyKind::Unknown,
-        };
-        out.push(SshKeyRecord {
-            id: Uuid::new_v4(),
-            label: format!("~/.ssh/{name}"),
-            kind,
-            fingerprint_sha256: fp,
-            public_key_openssh: pub_text.trim().to_owned(),
-            private_key_pem: None,
-            passphrase: None,
-            certificate_openssh: None,
-            source_path: Some(p.to_string_lossy().into_owned()),
-            updated_at: Utc::now(),
-        });
-    }
-    out
 }

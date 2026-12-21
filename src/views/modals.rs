@@ -126,34 +126,40 @@ pub fn active_modal(s: &State, p: &Palette) -> Option<El> {
                         .gap(8.0)
                         .justify_between()
                         .child(
-                            el().px(12.0)
-                                .py(9.0)
-                                .radius(9.0)
+                            el().min_h(48.0)
+                                .px(12.0)
+                                .radius(10.0)
                                 .fill(p.surface_elevated)
+                                .center()
+                                .label("Reject")
                                 .on_press(|st: &mut State| {
                                     st.resolve_host_key_prompt(HostKeyVerdict::Reject)
                                 })
-                                .child(text("Reject").color(p.danger)),
+                                .child(text("Reject").font(ts(14.0, 600.0)).color(p.danger)),
                         )
                         .child(
-                            el().px(12.0)
-                                .py(9.0)
-                                .radius(9.0)
+                            el().min_h(48.0)
+                                .px(12.0)
+                                .radius(10.0)
                                 .fill(p.surface_elevated)
+                                .center()
+                                .label("Trust Once")
                                 .on_press(|st: &mut State| {
                                     st.resolve_host_key_prompt(HostKeyVerdict::TrustOnce)
                                 })
-                                .child(text("Trust Once").color(p.text)),
+                                .child(text("Trust Once").font(ts(14.0, 600.0)).color(p.text)),
                         )
                         .child(
-                            el().px(14.0)
-                                .py(9.0)
-                                .radius(9.0)
+                            el().min_h(48.0)
+                                .px(14.0)
+                                .radius(10.0)
                                 .fill(p.accent)
+                                .center()
+                                .label("Trust and save")
                                 .on_press(|st: &mut State| {
                                     st.resolve_host_key_prompt(HostKeyVerdict::TrustAndRemember)
                                 })
-                                .child(text("Trust & Save").font(ts(13.0, 700.0)).color(p.accent_text)),
+                                .child(text("Trust & Save").font(ts(14.0, 700.0)).color(p.accent_text)),
                         ),
                 ),
         ));

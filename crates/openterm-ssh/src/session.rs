@@ -13,6 +13,11 @@ use tokio::sync::{mpsc, oneshot};
 use crate::auth::{load_ssh_key, HostKeyChecker, HostKeyPromptInfo, HostKeyVerdict};
 use crate::SshError;
 
+/// How long the server gets to accept the TCP connection.
+const TCP_CONNECT_TIMEOUT: Duration = Duration::from_secs(12);
+/// Key exchange, including the time the user takes to decide on an unknown host key.
+const HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(120);
+
 #[derive(Clone, Debug)]
 pub enum SshAuthMethod {
     KeyPem {
@@ -147,13 +152,16 @@ pub async fn open_authenticated_session(
             .map_err(|e| SshError::Ssh(e.to_string()))?
     } else {
         let addr = format!("{}:{}", spec.host, spec.port);
-        tokio::time::timeout(
-            Duration::from_secs(12),
-            client::connect(config, addr, handler),
-        )
-        .await
-        .map_err(|_| SshError::Ssh(format!("connection timed out to {}:{}", spec.host, spec.port)))?
-        .map_err(|e| SshError::Ssh(e.to_string()))?
+        let timed_out = || SshError::Ssh(format!("connection timed out to {}:{}", spec.host, spec.port));
+        let socket = tokio::time::timeout(TCP_CONNECT_TIMEOUT, tokio::net::TcpStream::connect(&addr))
+            .await
+            .map_err(|_| timed_out())?
+            .map_err(|e| SshError::Ssh(e.to_string()))?;
+        let _ = socket.set_nodelay(true);
+        tokio::time::timeout(HANDSHAKE_TIMEOUT, client::connect_stream(config, socket, handler))
+            .await
+            .map_err(|_| timed_out())?
+            .map_err(|e| SshError::Ssh(e.to_string()))?
     };
 
     let mut authenticated = false;

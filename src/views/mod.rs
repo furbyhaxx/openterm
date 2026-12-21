@@ -1,6 +1,7 @@
 pub mod connections;
 pub mod forwarding;
 pub mod host_editor;
+pub mod import_wizard;
 pub mod joystick;
 pub mod key_bar;
 pub mod keyboard_settings;
