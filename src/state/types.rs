@@ -13,6 +13,12 @@ use openterm_zellij::ZellijState;
 use tokio::sync::{mpsc, oneshot};
 use hobel::TextEdit;
 
+use crate::views::joystick::Stick;
+use crate::views::keyboard_settings::KeyboardEditor;
+
+mod key_input;
+pub use key_input::*;
+
 #[derive(Clone, Debug, Default)]
 pub struct FormEdits {
     pub quick_connect: TextEdit,
@@ -40,6 +46,7 @@ pub struct FormEdits {
     pub he_tags: TextEdit,
     pub he_zellij_session: TextEdit,
     pub snippet_vars: Vec<TextEdit>,
+    pub kb_editor: KeyboardEditor,
 }
 use uuid::Uuid;
 
@@ -94,6 +101,10 @@ pub struct TerminalSession {
     pub cmd_tx: Option<mpsc::Sender<SshCommand>>,
     pub zellij: ZellijState,
     pub mods: KeyModState,
+    /// When each sticky modifier was last tapped, to tell a double tap from two single taps.
+    pub mod_taps: ModTaps,
+    /// The floating joystick's touch state and the terminal area it floats in.
+    pub stick: Stick,
     pub addon: KeyboardAddonTab,
     pub search_open: bool,
     pub search_query: String,
@@ -131,6 +142,8 @@ impl TerminalSession {
             cmd_tx: None,
             zellij: ZellijState::default(),
             mods: KeyModState::default(),
+            mod_taps: ModTaps::default(),
+            stick: Stick::default(),
             addon: KeyboardAddonTab::None,
             search_open: false,
             search_query: String::new(),

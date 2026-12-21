@@ -200,7 +200,7 @@ fn tablet_top_tabs(s: &State, p: &Palette) -> El {
     let mut bar = row()
         .key("tablet-top-tabs")
         .w_full()
-        .h(46.0)
+        .h(52.0)
         .px(10.0)
         .gap(6.0)
         .items_center()
@@ -209,14 +209,14 @@ fn tablet_top_tabs(s: &State, p: &Palette) -> El {
             row()
                 .key("ttab-vault")
                 .shrink()
-                .px(12.0)
-                .py(7.0)
+                .h(44.0)
+                .px(14.0)
                 .gap(6.0)
-                .radius(8.0)
+                .radius(10.0)
                 .fill(if vault_active { p.term_key_bg } else { p.term_strip_bg })
                 .items_center()
                 .on_press(|st: &mut State| st.active_session = None)
-                .child(text("◉ Vault").font(ts(12.5, 600.0)).color(hex(0xE2E8F0))),
+                .child(text("◉ Vault").font(ts(13.5, 600.0)).color(hex(0xE2E8F0))),
         );
 
     let mut sessions_row = row().grow(1.0).min_w(0.0).gap(6.0).scroll_x().items_center();
@@ -227,22 +227,26 @@ fn tablet_top_tabs(s: &State, p: &Palette) -> El {
             row()
                 .key(format!("ttab/{sid}"))
                 .shrink()
-                .px(10.0)
-                .py(6.0)
-                .gap(8.0)
-                .radius(8.0)
+                .h(44.0)
+                .pl(14.0)
+                .radius(10.0)
                 .fill(if active { p.term_tab_bg } else { p.term_addon_bg })
                 .items_center()
+                .label(sess.title.clone())
                 .on_press(move |st: &mut State| st.active_session = Some(sid))
                 .child(
                     text(sess.title.clone())
-                        .font(ts(12.0, if active { 600.0 } else { 500.0 }))
+                        .font(ts(13.5, if active { 600.0 } else { 500.0 }))
                         .color(if active { p.term_accent } else { hex(0x94A3B8) }),
                 )
                 .child(
-                    el().px(4.0)
+                    el().key(format!("ttab-close/{sid}"))
+                        .w(44.0)
+                        .h(44.0)
+                        .center()
+                        .label("Close session")
                         .on_press(move |st: &mut State| st.close_session(sid))
-                        .child(text("×").font(ts(13.0, 600.0)).color(hex(0x94A3B8))),
+                        .child(text("×").font(ts(16.0, 600.0)).color(hex(0x94A3B8))),
                 ),
         );
     }
@@ -256,9 +260,10 @@ fn tablet_top_tabs(s: &State, p: &Palette) -> El {
         right = right.child(
             el().key("ttab-sidebar-toggle")
                 .shrink()
-                .px(9.0)
-                .py(6.0)
-                .radius(8.0)
+                .w(44.0)
+                .h(44.0)
+                .radius(10.0)
+                .center()
                 .fill(if addon_open { p.term_tab_bg } else { p.term_strip_bg })
                 .label("Toggle tools sidebar")
                 .on_press(move |st: &mut State| {
@@ -272,7 +277,7 @@ fn tablet_top_tabs(s: &State, p: &Palette) -> El {
                 })
                 .child(
                     text("⊞")
-                        .font(ts(14.5, 600.0))
+                        .font(ts(18.0, 600.0))
                         .color(if addon_open { p.term_accent } else { hex(0xCBD5E1) }),
                 ),
         );
@@ -280,14 +285,16 @@ fn tablet_top_tabs(s: &State, p: &Palette) -> El {
     bar.child(right.child(
         el().key("ttab-new")
             .shrink()
-            .px(10.0)
-            .py(6.0)
-            .radius(8.0)
+            .w(44.0)
+            .h(44.0)
+            .radius(10.0)
+            .center()
+            .label("New session")
             .on_press(|st: &mut State| {
                 st.active_session = None;
                 st.main_tab = MainTab::Connections;
             })
-            .child(text("+").font(ts(17.0, 500.0)).color(hex(0xCBD5E1))),
+            .child(text("+").font(ts(20.0, 500.0)).color(hex(0xCBD5E1))),
     ))
 }
 

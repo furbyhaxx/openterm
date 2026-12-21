@@ -8,6 +8,9 @@ use crate::views::ui::{ts, vscroll};
 
 /// Termius 8.1.0 Settings with 3-column miniature terminal theme preview grid!
 pub fn settings_screen(s: &State, p: &Palette) -> El {
+    if s.edits.kb_editor.open {
+        return super::keyboard_settings::keyboard_page(s, p);
+    }
     let mut list = vscroll(col().key("settings-screen").w_full().h_full().min_h(0.0))
         .padding(16.0)
         .gap(12.0)
@@ -128,6 +131,8 @@ pub fn settings_screen(s: &State, p: &Palette) -> El {
             )),
     );
 
+    list = list.child(super::keyboard_settings::keyboard_card(s, p));
+
     list = list.child(
         card(p)
             .child(card_title("Security & Logging", p))
@@ -192,7 +197,7 @@ pub fn settings_screen(s: &State, p: &Palette) -> El {
     list.child(el().h(20.0))
 }
 
-fn card(p: &Palette) -> El {
+pub(crate) fn card(p: &Palette) -> El {
     col()
         .w_full()
         .padding(16.0)
@@ -202,7 +207,7 @@ fn card(p: &Palette) -> El {
         .gap(10.0)
 }
 
-fn card_title(t: &'static str, p: &Palette) -> El {
+pub(crate) fn card_title(t: &'static str, p: &Palette) -> El {
     text(t).font(ts(15.0, 700.0)).color(p.text)
 }
 
@@ -245,7 +250,7 @@ fn step_btn(lbl: &'static str, delta: i8, p: &Palette) -> El {
         .child(text(lbl).font(ts(14.0, 700.0)).color(p.text))
 }
 
-fn toggle_row(
+pub(crate) fn toggle_row(
     title: &'static str,
     subtitle: &'static str,
     on: bool,

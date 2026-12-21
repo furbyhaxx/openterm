@@ -2,7 +2,7 @@ use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-use crate::CoreError;
+use crate::{CoreError, KeyboardSettings};
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Vault {
@@ -524,6 +524,8 @@ pub struct AppSettings {
     pub double_tap_tab: bool,
     pub pinch_zoom: bool,
     pub volume_buttons: VolumeButtonAction,
+    #[serde(default)]
+    pub keyboard: KeyboardSettings,
     pub biometric_lock: bool,
     pub sensitive_clipboard: bool,
     pub zellij_bar_enabled: bool,
@@ -549,6 +551,7 @@ impl Default for AppSettings {
             double_tap_tab: true,
             pinch_zoom: true,
             volume_buttons: VolumeButtonAction::None,
+            keyboard: KeyboardSettings::default(),
             biometric_lock: false,
             sensitive_clipboard: true,
             zellij_bar_enabled: true,
