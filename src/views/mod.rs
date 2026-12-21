@@ -12,5 +12,6 @@ pub mod sync;
 pub mod terminal_screen;
 pub mod ui;
 pub mod vault;
+pub mod zellij_ui;
 
 pub use shell::view;
