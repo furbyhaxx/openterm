@@ -61,6 +61,9 @@ pub struct State {
     /// The terminal keeps the soft keyboard up while this is true (its caret holds the IME).
     pub soft_keyboard: bool,
     pub import_wizard: ImportWizard,
+    /// The keyboard's inset was seen above zero since `soft_keyboard` was last set, so a later
+    /// zero inset means the user closed it (Android's Back sends the app no event for that).
+    pub soft_keyboard_seen: bool,
 }
 
 impl Default for State {
@@ -104,6 +107,7 @@ impl Default for State {
             last_persist_at: 0.0,
             soft_keyboard: false,
             import_wizard: ImportWizard::default(),
+            soft_keyboard_seen: false,
             vault_dirty_msg: String::new(),
             edits: FormEdits {
                 lan_prefix: hobel::TextEdit::new("10.0.55"),
@@ -119,7 +123,13 @@ impl Default for State {
 impl State {
     /// Show or hide the on-screen keyboard over the active terminal.
     pub fn toggle_soft_keyboard(&mut self) {
-        self.soft_keyboard = !self.soft_keyboard;
+        self.set_soft_keyboard(!self.soft_keyboard);
+    }
+
+    /// Raises (`true`) or drops the soft keyboard over the active terminal.
+    pub fn set_soft_keyboard(&mut self, on: bool) {
+        self.soft_keyboard = on;
+        self.soft_keyboard_seen = false;
     }
 
     pub fn on_ready(&mut self, handle: AppHandle<State>, tx: &mut Tx) {

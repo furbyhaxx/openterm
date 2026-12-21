@@ -48,11 +48,14 @@ pub fn build_app() -> App<State> {
         })
         .on_receive_share(|s, shared, tx| {
             s.handle_received_share(shared, tx);
-        });
+        })
+        .on_ime(terminal_view::on_ime)
+        .on_key_capture(terminal_view::on_key_capture);
     let handle = app.handle();
     app.on_ready(move |_| {
         let h = handle.clone();
         handle.clone().update_if(move |s, tx| {
+            terminal_view::register_fonts(tx);
             s.on_ready(h, tx);
             true
         });
