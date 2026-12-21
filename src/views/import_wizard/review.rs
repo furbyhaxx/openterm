@@ -4,7 +4,7 @@ use hobel::{col, el, icon, row, text, El};
 use hobel_kit::glyphs;
 use openterm_core::MergeReport;
 
-use crate::state::import_wizard::{ImportWizard, WizardSource};
+use crate::state::import_wizard::{ImportWizard, LoginAuth, WizardSource};
 use crate::state::State;
 use crate::theme::{hexa, Palette};
 use crate::views::ui::ts;
@@ -134,7 +134,10 @@ pub(super) fn review_step(s: &State, w: &ImportWizard, p: &Palette) -> (El, Opti
                     "iw-rv-save-host",
                     review.save_server,
                     &format!("Save {}@{} as a host", login.user, login.host),
-                    Some("So you can open a terminal or SFTP there".into()),
+                    Some(match login.auth {
+                        LoginAuth::Key { .. } => "Open a terminal or SFTP there; keeps the key you signed in with".to_owned(),
+                        _ => "So you can open a terminal or SFTP there".to_owned(),
+                    }),
                     p,
                     |s| s.wizard_review_edit(|r| {
                         r.save_server = !r.save_server;

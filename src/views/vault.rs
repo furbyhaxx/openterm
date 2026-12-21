@@ -98,7 +98,7 @@ pub fn vault_screen(s: &State, p: &Palette) -> El {
         VaultSection::Logs => super::logs::logs_screen(s, p),
     };
 
-    let content = col()
+    col()
         .key("vault-screen")
         .w_full()
         .h_full()
@@ -113,9 +113,7 @@ pub fn vault_screen(s: &State, p: &Palette) -> El {
                 .gap(10.0)
                 .child(body)
                 .child(el().h(80.0)),
-        );
-
-    content
+        )
 }
 
 fn hosts_section(s: &State, p: &Palette) -> El {
@@ -126,6 +124,7 @@ fn hosts_section(s: &State, p: &Palette) -> El {
             .key("quick-connect-bar")
             .w_full()
             .px(12.0)
+            .py(4.0)
             .gap(8.0)
             .radius(12.0)
             .fill(p.surface)

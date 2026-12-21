@@ -33,7 +33,7 @@ pub(super) fn select_step(w: &ImportWizard, p: &Palette) -> (El, Option<El>) {
 
     body = body.child(
         text(format!("Home folder {}", found.home))
-            .font(mono(12.0, 400.0))
+            .font(mono(13.0, 400.0))
             .color(p.text_subtle)
             .wrap(),
     );
@@ -98,7 +98,7 @@ pub(super) fn select_step(w: &ImportWizard, p: &Palette) -> (El, Option<El>) {
             .child(section("PRIVATE KEYS (TICK THE ONES TO COPY)", p))
             .child(c)
             .child(
-                text("Keys are copied into OpenTerm's encrypted-at-rest vault storage on this device. Leave them unticked to keep them on the server only.")
+                text("A ticked key is copied into this device's OpenTerm keychain. Leave a key unticked to keep it on the server only.")
                     .font(ts(12.5, 400.0))
                     .color(p.text_subtle)
                     .wrap(),

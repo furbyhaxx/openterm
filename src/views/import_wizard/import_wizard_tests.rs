@@ -197,3 +197,50 @@ fn every_step_renders_and_is_accessible() {
     app.tap_key("iw-import");
     shot(&mut app, "08-done");
 }
+
+#[test]
+fn wizard_stays_a_readable_column_on_a_tablet() {
+    let mut app = TestApp::tablet(state_at_select(discovery()), crate::views::view);
+    app.settle();
+    let own: Vec<_> = app
+        .a11y_issues()
+        .into_iter()
+        .filter(|i| i.key.as_deref().is_some_and(|k| k.starts_with("iw-") || k.starts_with("import-wizard")))
+        .collect();
+    assert!(own.is_empty(), "select step on a tablet: {own:#?}");
+
+    let [_, _, width, _] = app.key("import-wizard").rect;
+    assert!(width <= 560.5, "wizard column is {width} pt wide");
+    if let Some(dir) = std::env::var_os("OPENTERM_SHOT_DIR") {
+        let png = app.render_png_bytes().expect("render");
+        std::fs::write(std::path::Path::new(&dir).join("09-select-tablet.png"), png).unwrap();
+    }
+}
+
+#[test]
+fn settings_sync_section_leads_to_the_wizard_and_back_returns() {
+    let mut state = fresh_state();
+    state.main_tab = crate::state::MainTab::Settings;
+    let mut app = phone(state);
+    assert_accessible_in(&app, "sync-", "sync section");
+
+    app.tap_key("sync-import-server");
+    app.settle();
+    assert!(app.state().import_wizard.open);
+    assert!(app.find_key("iw-host").is_some());
+
+    app.tap_key("iw-back");
+    app.settle();
+    assert!(!app.state().import_wizard.open);
+    assert!(app.find_key("sync-import-server").is_some(), "back returns to Settings");
+}
+
+/// Like [`assert_accessible`], limited to controls whose key starts with `prefix`.
+fn assert_accessible_in(app: &TestApp<State>, prefix: &str, what: &str) {
+    let own: Vec<_> = app
+        .a11y_issues()
+        .into_iter()
+        .filter(|i| i.key.as_deref().is_some_and(|k| k.starts_with(prefix)))
+        .collect();
+    assert!(own.is_empty(), "{what}: {own:#?}");
+}

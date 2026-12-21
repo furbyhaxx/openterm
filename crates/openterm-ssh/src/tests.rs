@@ -35,7 +35,14 @@ mod tests {
     #[tokio::test]
     #[ignore = "requires local sshd and user ~/.ssh/id_ed25519"]
     async fn live_remote_discovery_matches_the_account_files() {
-        let options = DiscoverOptions::default();
+        let bundle_dir = std::env::temp_dir().join(format!("openterm-live-{}", uuid::Uuid::new_v4().simple()));
+        std::fs::create_dir_all(&bundle_dir).expect("scratch dir");
+        let bundle = bundle_dir.join("live.openterm.enc");
+        let vault = openterm_core::Vault::default();
+        std::fs::write(&bundle, openterm_core::encrypt_vault(&vault, "live-test").unwrap()).unwrap();
+        let options = DiscoverOptions {
+            extra_vault_paths: vec![bundle.to_string_lossy().into_owned()],
+        };
         let found = connect_and_discover(&local_spec(true), None, &options)
             .await
             .expect("remote discovery over SFTP should succeed");
@@ -70,6 +77,13 @@ mod tests {
         remote_keys.sort_unstable();
         assert_eq!(remote_keys, oracle_keys);
         assert!(!remote_keys.is_empty(), "expected at least one private key in ~/.ssh");
+
+        let found_bundle = found.vaults.iter().find(|v| v.name == "live.openterm.enc").expect("extra vault path is read");
+        assert_eq!(
+            openterm_core::decrypt_vault(&found_bundle.bytes, "live-test").unwrap().hosts.len(),
+            vault.hosts.len()
+        );
+        let _ = std::fs::remove_dir_all(&bundle_dir);
     }
 
     #[tokio::test]

@@ -39,6 +39,7 @@ pub fn import_wizard_screen(s: &State, p: &Palette) -> El {
 
     let mut screen = col()
         .key("import-wizard")
+        .on_escape(|s: &mut State, _| s.wizard_back())
         .w_full()
         .max_w(MAX_WIDTH)
         .h_full()
@@ -107,7 +108,7 @@ fn header(title: &str, step_no: u8, done: bool, p: &Palette) -> El {
                 .grow(1.0)
                 .min_w(0.0)
                 .gap(2.0)
-                .child(text(title.to_owned()).font(ts(18.0, 700.0)).color(p.text))
+                .child(text(title.to_owned()).font(ts(18.0, 700.0)).color(p.text).wrap())
                 .child(text(subtitle).font(ts(13.0, 400.0)).color(p.text_muted)),
         )
         .child(

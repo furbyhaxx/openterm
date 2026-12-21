@@ -69,7 +69,7 @@ pub(super) fn card(p: &Palette) -> El {
 }
 
 pub(super) fn section(title: &str, p: &Palette) -> El {
-    text(title.to_owned()).font(ts(11.5, 700.0)).color(p.text_subtle)
+    text(title.to_owned()).font(ts(12.5, 700.0)).color(p.text_subtle)
 }
 
 /// A caption above an input box; the input's own padding makes the box a full touch target.

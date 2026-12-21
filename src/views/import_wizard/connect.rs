@@ -88,7 +88,7 @@ pub(super) fn connect_step(w: &ImportWizard, p: &Palette) -> (El, Option<El>) {
         body = body.child(error_banner(msg, p));
     }
     body = body.child(
-        text("OpenTerm only reads files. It signs in over SFTP and does not change anything on the server.")
+        text("Looking only reads files over SFTP. Nothing on the server is changed.")
             .font(ts(13.0, 400.0))
             .color(p.text_subtle)
             .wrap(),
@@ -223,7 +223,7 @@ pub(super) fn key_input(w: &ImportWizard, p: &Palette) -> El {
         )
         .child(field(
             "Or paste the key",
-            text_input(&w.key_text, mono(12.0, 400.0))
+            text_input(&w.key_text, mono(13.0, 400.0))
                 .key("iw-key-text")
                 .w_full()
                 .min_h(56.0)
