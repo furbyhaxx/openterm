@@ -286,7 +286,7 @@ fn decode_kitty_payload(header: &KittyHeader, b64_bytes: &[u8]) -> Result<(u32, 
                 return Err(GraphicsError::Decode("RGB payload size mismatch".into()));
             }
             let mut rgba = Vec::with_capacity((header.width as usize) * (header.height as usize) * 4);
-            for chunk in raw.chunks_exact(3) {
+            for chunk in raw.as_chunks::<3>().0 {
                 rgba.extend_from_slice(&[chunk[0], chunk[1], chunk[2], 255]);
             }
             Ok((header.width, header.height, rgba))

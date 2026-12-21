@@ -89,15 +89,14 @@ pub async fn spawn_port_forward(
                             let txb = Arc::clone(&tx_c);
                             let rxb = Arc::clone(&rx_c);
                             tokio::spawn(async move {
-                                if let Ok((target_host, target_port)) = socks5_handshake(&mut tcp).await {
-                                    if let Ok(ch) = sess.channel_open_direct_tcpip(&target_host, u32::from(target_port), "127.0.0.1", 0).await {
+                                if let Ok((target_host, target_port)) = socks5_handshake(&mut tcp).await
+                                    && let Ok(ch) = sess.channel_open_direct_tcpip(&target_host, u32::from(target_port), "127.0.0.1", 0).await {
                                         let mut stream = ch.into_stream();
                                         if let Ok((tx, rx)) = tokio::io::copy_bidirectional(&mut tcp, &mut stream).await {
                                             txb.fetch_add(tx, Ordering::Relaxed);
                                             rxb.fetch_add(rx, Ordering::Relaxed);
                                         }
                                     }
-                                }
                             });
                         }
                     }

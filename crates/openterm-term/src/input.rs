@@ -160,12 +160,11 @@ pub fn encode_text_char(ch: char, mods: KeyModState) -> Vec<u8> {
     if mods.alt_active() {
         out.push(0x1b);
     }
-    if mods.ctrl_active() {
-        if let Some(c) = ctrl_byte(ch) {
+    if mods.ctrl_active()
+        && let Some(c) = ctrl_byte(ch) {
             out.push(c);
             return out;
         }
-    }
     let ch = if mods.shift_active() {
         ch.to_ascii_uppercase()
     } else {

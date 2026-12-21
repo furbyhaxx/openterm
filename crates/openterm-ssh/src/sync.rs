@@ -40,11 +40,10 @@ pub async fn push_remote_vault(
 ) -> Result<String, SshError> {
     let sftp = SftpClient::connect(spec).await?;
     let resolved = resolve_remote_path(&sftp, remote_path).await?;
-    if let Some((parent, _)) = resolved.rsplit_once('/') {
-        if !parent.is_empty() {
+    if let Some((parent, _)) = resolved.rsplit_once('/')
+        && !parent.is_empty() {
             let _ = mkdir_p(&sftp, parent).await;
         }
-    }
     let bundle = encrypt_vault(vault, passphrase)?;
     let tmp = format!("{resolved}.tmp");
     let bak = format!("{resolved}.bak");
@@ -75,11 +74,10 @@ pub async fn sync_vault_over_ssh(
     merged.sync.last_synced_at = Some(Utc::now());
     merged.updated_at = Utc::now();
 
-    if let Some((parent, _)) = resolved.rsplit_once('/') {
-        if !parent.is_empty() {
+    if let Some((parent, _)) = resolved.rsplit_once('/')
+        && !parent.is_empty() {
             let _ = mkdir_p(&sftp, parent).await;
         }
-    }
     let bundle = encrypt_vault(&merged, passphrase)?;
     let tmp = format!("{resolved}.tmp");
     let bak = format!("{resolved}.bak");

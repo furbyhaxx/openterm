@@ -197,12 +197,11 @@ fn select_asset<'a>(assets: &'a [GhAsset], os: &str, arch: &str) -> Option<&'a G
         })
     };
     if os == "android" {
-        if let Some(suffix) = expected_android_suffix(arch) {
-            if let Some(asset) = candidates().find(|a| a.name.to_ascii_lowercase().ends_with(suffix))
+        if let Some(suffix) = expected_android_suffix(arch)
+            && let Some(asset) = candidates().find(|a| a.name.to_ascii_lowercase().ends_with(suffix))
             {
                 return Some(asset);
             }
-        }
         return candidates().find(|a| a.name.to_ascii_lowercase().contains("universal"));
     }
     for pat in expected_asset_patterns(os, arch) {

@@ -565,8 +565,8 @@ pub fn sftp_screen(s: &State, p: &Palette) -> El {
                             tx.pick_save_file(
                                 hobel::FileDialogOptions::default(),
                                 move |state: &mut State, res, _| {
-                                    if let Ok(Some(handle)) = res {
-                                        if let Some(local) = handle.path() {
+                                    if let Ok(Some(handle)) = res
+                                        && let Some(local) = handle.path() {
                                             state.download_sftp_file(
                                                 tab_id,
                                                 rp,
@@ -574,7 +574,6 @@ pub fn sftp_screen(s: &State, p: &Palette) -> El {
                                                 local.to_string_lossy().into_owned(),
                                             );
                                         }
-                                    }
                                 },
                             );
                         })

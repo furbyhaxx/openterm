@@ -304,8 +304,8 @@ impl OpenTerm {
                     }
                 }
                 DemuxChunk::SixelDcs(body) => {
-                    if self.image_protocols_enabled {
-                        if let Ok((w, h, rgba)) = decode_sixel(&body) {
+                    if self.image_protocols_enabled
+                        && let Ok((w, h, rgba)) = decode_sixel(&body) {
                             let (abs_line, col) = self.cursor_abs_pos();
                             let (cols, rows) = crate::graphics::kitty::calc_cell_span(
                                 w,
@@ -331,11 +331,10 @@ impl OpenTerm {
                                 self.advance_with_scroll(nl.as_bytes());
                             }
                         }
-                    }
                 }
                 DemuxChunk::Osc1337(body) => {
-                    if self.image_protocols_enabled {
-                        if let Ok(Some(parsed)) = parse_iterm2_file(&body) {
+                    if self.image_protocols_enabled
+                        && let Ok(Some(parsed)) = parse_iterm2_file(&body) {
                             let (abs_line, col) = self.cursor_abs_pos();
                             if let Ok((_, rows)) = place_iterm2(
                                 parsed,
@@ -350,7 +349,6 @@ impl OpenTerm {
                                 self.advance_with_scroll(nl.as_bytes());
                             }
                         }
-                    }
                 }
                 DemuxChunk::Osc52(body) => {
                     if let Some((_, data)) = body.split_once(';') {

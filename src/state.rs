@@ -135,15 +135,14 @@ impl State {
 
     pub fn on_ready(&mut self, handle: AppHandle<State>, tx: &mut Tx) {
         self.handle = Some(handle.clone());
-        if self.rt.is_none() {
-            if let Ok(rt) = tokio::runtime::Builder::new_multi_thread()
+        if self.rt.is_none()
+            && let Ok(rt) = tokio::runtime::Builder::new_multi_thread()
                 .worker_threads(2)
                 .enable_all()
                 .build()
             {
                 self.rt = Some(Arc::new(rt));
             }
-        }
         if !self.demo_scene {
             let h = handle.clone();
             hobel::task::spawn("vault-load", move || {
@@ -416,8 +415,8 @@ impl State {
                 self.vault.shell_history.truncate(100);
             }
         }
-        if let Some(id) = self.active_session {
-            if let Some(sess) = self.sessions.iter_mut().find(|s| s.id == id) {
+        if let Some(id) = self.active_session
+            && let Some(sess) = self.sessions.iter_mut().find(|s| s.id == id) {
                 let bytes = format!("{cmd}\n").into_bytes();
                 sess.send_bytes(bytes);
                 sess.addon = KeyboardAddonTab::None;
@@ -425,7 +424,6 @@ impl State {
                     sess.term.feed(format!("{cmd}\r\n").as_bytes());
                 }
             }
-        }
     }
 
     pub fn active_session_mut(&mut self) -> Option<&mut TerminalSession> {
@@ -469,16 +467,14 @@ impl State {
             .hosts
             .iter()
             .filter(|h| {
-                if let Some(gid) = self.selected_group_id {
-                    if h.group_id != Some(gid) {
+                if let Some(gid) = self.selected_group_id
+                    && h.group_id != Some(gid) {
                         return false;
                     }
-                }
-                if let Some(tag) = &self.selected_tag {
-                    if !h.tags.iter().any(|t| t == tag) {
+                if let Some(tag) = &self.selected_tag
+                    && !h.tags.iter().any(|t| t == tag) {
                         return false;
                     }
-                }
                 if !q.is_empty() {
                     return h.label.to_ascii_lowercase().contains(&q)
                         || h.hostname.to_ascii_lowercase().contains(&q)

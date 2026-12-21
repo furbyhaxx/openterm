@@ -118,8 +118,10 @@ pub async fn open_authenticated_session(
     spec: &SshConnectSpec,
     event_tx: Option<&mpsc::Sender<SshEvent>>,
 ) -> Result<Handle<HostKeyChecker>, SshError> {
-    let mut cfg = Config::default();
-    cfg.nodelay = true;
+    let mut cfg = Config {
+        nodelay: true,
+        ..Config::default()
+    };
     if spec.keepalive_secs > 0 {
         cfg.keepalive_interval = Some(Duration::from_secs(u64::from(spec.keepalive_secs)));
         cfg.keepalive_max = 4;
@@ -182,8 +184,8 @@ pub async fn open_authenticated_session(
     for method in &spec.auth {
         match method {
             SshAuthMethod::KeyPem { pem, passphrase } => {
-                if let Ok(key) = load_ssh_key(pem, passphrase.as_deref(), false) {
-                    if session
+                if let Ok(key) = load_ssh_key(pem, passphrase.as_deref(), false)
+                    && session
                         .authenticate_publickey(&spec.user, key)
                         .await
                         .map(|r| r.success())
@@ -192,11 +194,10 @@ pub async fn open_authenticated_session(
                         authenticated = true;
                         break;
                     }
-                }
             }
             SshAuthMethod::KeyFile { path, passphrase } => {
-                if let Ok(key) = load_ssh_key(path, passphrase.as_deref(), true) {
-                    if session
+                if let Ok(key) = load_ssh_key(path, passphrase.as_deref(), true)
+                    && session
                         .authenticate_publickey(&spec.user, key)
                         .await
                         .map(|r| r.success())
@@ -205,7 +206,6 @@ pub async fn open_authenticated_session(
                         authenticated = true;
                         break;
                     }
-                }
             }
             SshAuthMethod::Password(pw) => {
                 if session
@@ -221,8 +221,8 @@ pub async fn open_authenticated_session(
             SshAuthMethod::AutoLocalKeys => {
                 for name in ["id_ed25519", "id_ecdsa", "id_rsa"] {
                     let path = format!("~/.ssh/{name}");
-                    if let Ok(key) = load_ssh_key(&path, None, true) {
-                        if session
+                    if let Ok(key) = load_ssh_key(&path, None, true)
+                        && session
                             .authenticate_publickey(&spec.user, key)
                             .await
                             .map(|r| r.success())
@@ -231,7 +231,6 @@ pub async fn open_authenticated_session(
                             authenticated = true;
                             break;
                         }
-                    }
                 }
                 if authenticated {
                     break;

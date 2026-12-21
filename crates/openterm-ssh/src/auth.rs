@@ -92,11 +92,10 @@ impl russh::client::Handler for HostKeyChecker {
                     public_key_base64,
                     previous_fingerprint: Some(existing.fingerprint_sha256.clone()),
                 };
-                if tx.send((info, resp_tx)).await.is_ok() {
-                    if let Ok(verdict) = resp_rx.await {
+                if tx.send((info, resp_tx)).await.is_ok()
+                    && let Ok(verdict) = resp_rx.await {
                         return Ok(verdict != HostKeyVerdict::Reject);
                     }
-                }
             }
             return Ok(false);
         }
@@ -115,11 +114,10 @@ impl russh::client::Handler for HostKeyChecker {
                 public_key_base64,
                 previous_fingerprint: None,
             };
-            if tx.send((info, resp_tx)).await.is_ok() {
-                if let Ok(verdict) = resp_rx.await {
+            if tx.send((info, resp_tx)).await.is_ok()
+                && let Ok(verdict) = resp_rx.await {
                     return Ok(verdict != HostKeyVerdict::Reject);
                 }
-            }
             return Ok(false);
         }
 
@@ -140,11 +138,10 @@ impl russh::client::Handler for HostKeyChecker {
 }
 
 pub fn expand_tilde(path: &str) -> PathBuf {
-    if let Some(rest) = path.strip_prefix("~/") {
-        if let Some(home) = std::env::var_os("HOME") {
+    if let Some(rest) = path.strip_prefix("~/")
+        && let Some(home) = std::env::var_os("HOME") {
             return PathBuf::from(home).join(rest);
         }
-    }
     PathBuf::from(path)
 }
 

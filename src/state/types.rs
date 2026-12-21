@@ -318,6 +318,7 @@ impl Default for ForwardDraft {
 }
 
 #[derive(Clone, Debug)]
+#[derive(Default)]
 pub struct SyncDraft {
     pub open: bool,
     pub passphrase: String,
@@ -325,16 +326,6 @@ pub struct SyncDraft {
     pub busy: bool,
 }
 
-impl Default for SyncDraft {
-    fn default() -> Self {
-        Self {
-            open: false,
-            passphrase: String::new(),
-            status: String::new(),
-            busy: false,
-        }
-    }
-}
 
 pub fn make_known_host(info: &HostKeyPromptInfo) -> KnownHostEntry {
     let pattern = if info.port == 22 {

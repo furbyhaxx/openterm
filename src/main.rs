@@ -1,3 +1,3 @@
 fn main() {
-    let _ = openterm::build_app().run();
+    openterm::build_app().run();
 }

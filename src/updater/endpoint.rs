@@ -91,18 +91,16 @@ fn injected(raw: &str) -> Result<UpdateEndpoint, String> {
 
 #[cfg(debug_assertions)]
 pub fn resolve() -> Result<UpdateEndpoint, String> {
-    if let Ok(env_url) = std::env::var("OPENTERM_UPDATE_API_URL") {
-        if !env_url.trim().is_empty() {
+    if let Ok(env_url) = std::env::var("OPENTERM_UPDATE_API_URL")
+        && !env_url.trim().is_empty() {
             return injected(&env_url);
         }
-    }
     if let Some(dirs) = hobel::dirs::AppDirs::new(crate::platform::STORAGE_APP_ID) {
         let p = dirs.config().join("update-endpoint.txt");
-        if let Ok(contents) = std::fs::read_to_string(p) {
-            if !contents.trim().is_empty() {
+        if let Ok(contents) = std::fs::read_to_string(p)
+            && !contents.trim().is_empty() {
                 return injected(&contents);
             }
-        }
     }
     Err("Debug builds never query public GitHub Releases (set OPENTERM_UPDATE_API_URL for local testing).".into())
 }

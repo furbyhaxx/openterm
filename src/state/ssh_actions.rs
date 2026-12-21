@@ -49,13 +49,12 @@ pub fn sync_pixel_cache(sess: &mut TerminalSession) {
             .pixel_cache
             .get(id)
             .is_some_and(|(g, _)| g == generation);
-        if !up_to_date {
-            if let Some(img) = sess.term.images.get(*id) {
+        if !up_to_date
+            && let Some(img) = sess.term.images.get(*id) {
                 let px = hobel::Pixels::new();
                 px.set_shared(img.width, img.height, Arc::clone(&img.rgba));
                 sess.pixel_cache.insert(*id, (*generation, px));
             }
-        }
     }
     sess.pixel_cache
         .retain(|id, _| sess.term.images.get(*id).is_some());
@@ -68,8 +67,8 @@ impl State {
             host.identity_id
                 .and_then(|id| self.vault.identities.iter().find(|i| i.id == id))
                 .and_then(|i| i.key_id)
-        }) {
-            if let Some(k) = self.vault.keys.iter().find(|k| k.id == key_id) {
+        })
+            && let Some(k) = self.vault.keys.iter().find(|k| k.id == key_id) {
                 if let Some(pem) = &k.private_key_pem {
                     auth.push(SshAuthMethod::KeyPem {
                         pem: pem.clone(),
@@ -83,7 +82,6 @@ impl State {
                     });
                 }
             }
-        }
         if let Some(path) = &host.identity_file_path {
             auth.push(SshAuthMethod::KeyFile {
                 path: path.clone(),
@@ -94,11 +92,10 @@ impl State {
             host.identity_id
                 .and_then(|id| self.vault.identities.iter().find(|i| i.id == id))
                 .and_then(|i| i.password.clone())
-        }) {
-            if !pw.is_empty() {
+        })
+            && !pw.is_empty() {
                 auth.push(SshAuthMethod::Password(pw));
             }
-        }
         auth.push(SshAuthMethod::AutoLocalKeys);
 
         let jump_host = host
@@ -380,19 +377,17 @@ impl State {
                         _ => {}
                     }
                 }
-                if let Some(b64) = clip_write {
-                    if !matches!(
+                if let Some(b64) = clip_write
+                    && !matches!(
                         self.vault.settings.osc52_policy,
                         openterm_core::Osc52Policy::Disabled
                     ) {
                         use base64::Engine as _;
-                        if let Ok(decoded) = base64::engine::general_purpose::STANDARD.decode(b64) {
-                            if let Ok(text) = String::from_utf8(decoded) {
+                        if let Ok(decoded) = base64::engine::general_purpose::STANDARD.decode(b64)
+                            && let Ok(text) = String::from_utf8(decoded) {
                                 tx.copy(&text);
                             }
-                        }
                     }
-                }
                 true
             }
             SshEvent::HostKeyPrompt { info, reply } => {
@@ -538,12 +533,11 @@ impl State {
                 handle.update_if(move |state, _| {
                     match res {
                         Ok(remote_path) => {
-                            if let Some(sid) = sess_id {
-                                if let Some(s) = state.sessions.iter().find(|x| x.id == sid) {
+                            if let Some(sid) = sess_id
+                                && let Some(s) = state.sessions.iter().find(|x| x.id == sid) {
                                     let q = openterm_zellij::shell_quote(&remote_path);
                                     s.send_bytes(format!("{q} ").into_bytes());
                                 }
-                            }
                             state.toast = Some(format!("Uploaded {remote_path}"));
                         }
                         Err(e) => {
