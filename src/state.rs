@@ -3,6 +3,7 @@ pub mod sftp_actions;
 pub mod ssh_actions;
 pub mod types;
 pub mod updater_actions;
+pub mod zellij_actions;
 
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -45,7 +46,7 @@ pub struct State {
     pub forward_draft: ForwardDraft,
     pub sync_draft: SyncDraft,
     pub zellij_picker_open: bool,
-    pub zellij_new_session_name: String,
+    pub zellij_dialog: Option<zellij_actions::ZellijDialog>,
     pub lan_prefix: String,
     pub lan_scanning: bool,
     pub lan_results: Vec<String>,
@@ -90,7 +91,7 @@ impl Default for State {
             forward_draft: ForwardDraft::default(),
             sync_draft: SyncDraft::default(),
             zellij_picker_open: false,
-            zellij_new_session_name: "main".into(),
+            zellij_dialog: None,
             lan_prefix: "10.0.55".into(),
             lan_scanning: false,
             lan_results: Vec::new(),

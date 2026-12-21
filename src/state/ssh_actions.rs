@@ -210,8 +210,15 @@ impl State {
             spec.cols = u32::from(sess.term.cols().max(20));
             spec.rows = u32::from(sess.term.rows().max(6));
             spec.known_hosts = self.vault.known_hosts.clone();
-            if let Some(active_zj) = &sess.zellij.active_session {
-                spec.zellij_auto_attach = Some(active_zj.clone());
+            sess.zellij_link.reset_transport();
+            if spec.startup_command.is_none()
+                && let Some(active) = &sess.zellij.active_session
+            {
+                spec.zellij_auto_attach = Some(active.clone());
+            }
+            match (&spec.startup_command, &spec.zellij_auto_attach) {
+                (None, Some(name)) => sess.zellij.begin_attach(name),
+                _ => sess.zellij.clear_attachment(),
             }
             let (cmd_tx, cmd_rx) = mpsc::channel::<SshCommand>(64);
             let (ev_tx, mut ev_rx) = mpsc::channel::<SshEvent>(256);
@@ -352,6 +359,7 @@ impl State {
                     sess.log_buffer.push_str(&s);
                 }
                 sess.term.feed(&bytes);
+                sess.watch_for_zellij_client(&bytes);
                 sync_pixel_cache(sess);
                 let term_events = sess.term.drain_events();
                 let mut clip_write = None;
@@ -395,34 +403,7 @@ impl State {
                 });
                 true
             }
-            SshEvent::ZellijDetected { version } => {
-                sess.zellij.detected = true;
-                sess.zellij.version = Some(version);
-                true
-            }
-            SshEvent::ZellijSessions(list) => {
-                sess.zellij.sessions = list;
-                true
-            }
-            SshEvent::ZellijEvent(jev) => {
-                sess.zellij.apply_event(jev);
-                true
-            }
-            SshEvent::ExecOutput { command, output } => {
-                if command.contains("list-tabs") {
-                    if let Ok(tabs) = openterm_zellij::parse_list_tabs(&output) {
-                        sess.zellij.tabs = tabs;
-                        sess.zellij.detected = true;
-                    }
-                } else if command.contains("list-panes") {
-                    if let Ok(panes) = openterm_zellij::parse_list_panes(&output) {
-                        sess.zellij.panes = panes;
-                    }
-                } else if command.contains("list-sessions") {
-                    sess.zellij.sessions = openterm_zellij::parse_list_sessions(&output);
-                }
-                true
-            }
+            SshEvent::Zellij(notice) => self.handle_zellij_notice(session_id, notice),
             SshEvent::Error(msg) => {
                 sess.status = ConnectionStatus::Error;
                 sess.status_text = msg.clone();

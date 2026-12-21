@@ -13,6 +13,8 @@ use openterm_zellij::ZellijState;
 use tokio::sync::{mpsc, oneshot};
 use hobel::TextEdit;
 
+use super::zellij_actions::ZellijLink;
+
 #[derive(Clone, Debug, Default)]
 pub struct FormEdits {
     pub quick_connect: TextEdit,
@@ -23,6 +25,7 @@ pub struct FormEdits {
     pub sync_path: TextEdit,
     pub sync_pass: TextEdit,
     pub zellij_new_name: TextEdit,
+    pub zellij_rename: TextEdit,
     pub term_search: TextEdit,
     pub sftp_filter: TextEdit,
     pub sftp_new_dir: TextEdit,
@@ -93,6 +96,7 @@ pub struct TerminalSession {
     pub banner: Option<String>,
     pub cmd_tx: Option<mpsc::Sender<SshCommand>>,
     pub zellij: ZellijState,
+    pub zellij_link: ZellijLink,
     pub mods: KeyModState,
     pub addon: KeyboardAddonTab,
     pub search_open: bool,
@@ -130,6 +134,7 @@ impl TerminalSession {
             banner: None,
             cmd_tx: None,
             zellij: ZellijState::default(),
+            zellij_link: ZellijLink::default(),
             mods: KeyModState::default(),
             addon: KeyboardAddonTab::None,
             search_open: false,
@@ -159,12 +164,6 @@ impl TerminalSession {
                 cols: u32::from(cols),
                 rows: u32::from(rows),
             });
-        }
-    }
-
-    pub fn exec_zellij(&self, command: String) {
-        if let Some(tx) = &self.cmd_tx {
-            let _ = tx.try_send(SshCommand::ExecDetached(command));
         }
     }
 }

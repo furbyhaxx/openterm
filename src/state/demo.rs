@@ -142,14 +142,20 @@ pub fn apply_scene(state: &mut State, scene: &str) {
         ZellijSession {
             name: "main".into(),
             exited: false,
-            current: true,
-            created: Some("18m ago".into()),
+            created: Some("18m 4s ago".into()),
+            clients: Some(1),
         },
         ZellijSession {
             name: "deploy".into(),
             exited: false,
-            current: false,
-            created: Some("2h ago".into()),
+            created: Some("2h 5m 1s ago".into()),
+            clients: Some(0),
+        },
+        ZellijSession {
+            name: "old-build".into(),
+            exited: true,
+            created: Some("3days 1h 2m 9s ago".into()),
+            clients: None,
         },
     ];
     sess.zellij.tabs = vec![
@@ -184,18 +190,13 @@ pub fn apply_scene(state: &mut State, scene: &str) {
             pane_count: 3,
         },
     ];
-    sess.zellij.panes = vec![ZellijPane {
-        id: "terminal_1".into(),
-        tab_id: Some(1),
-        title: "fish".into(),
-        command: Some("fish".into()),
-        cwd: Some("/mnt/Projects/openterm".into()),
-        focused: true,
-        floating: false,
-        fullscreen: false,
-        exited: false,
-        is_plugin: false,
-    }];
+    sess.zellij.panes = vec![
+        demo_pane("terminal_1", 1, "fish", "fish", true, false),
+        demo_pane("terminal_2", 1, "cargo watch", "cargo", false, false),
+        demo_pane("terminal_3", 2, "journalctl", "journalctl", false, false),
+        demo_pane("terminal_4", 3, "htop", "htop", false, false),
+        demo_pane("terminal_5", 3, "scratch", "fish", false, true),
+    ];
     sess.term.feed(
         b"\x1b[1;32mfurbyhaxx@devsrv01\x1b[0m:\x1b[1;34m~/openterm\x1b[0m$ zellij attach --create main\r\n\
 \x1b[36m[zellij 0.46.1]\x1b[0m Attached to session \x1b[1mmain\x1b[0m (3 tabs, 6 panes)\r\n\
@@ -333,5 +334,22 @@ up 4 days, 11 hours, 23 minutes\r\n\
         _ => {
             state.main_tab = MainTab::Vault;
         }
+    }
+}
+
+fn demo_pane(id: &str, tab_id: u64, title: &str, command: &str, focused: bool, floating: bool) -> ZellijPane {
+    ZellijPane {
+        id: id.into(),
+        tab_id: Some(tab_id),
+        title: title.into(),
+        command: Some(command.into()),
+        cwd: Some("/mnt/Projects/openterm".into()),
+        focused,
+        floating,
+        fullscreen: false,
+        exited: false,
+        is_plugin: false,
+        selectable: true,
+        suppressed: false,
     }
 }
