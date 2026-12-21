@@ -2,15 +2,13 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use openterm_core::KnownHostEntry;
-use openterm_zellij::{
-    attach_command, detect_command, events_command, list_sessions_command, parse_event_line,
-    parse_list_sessions, ZellijEvent, ZellijSession,
-};
+use openterm_zellij::attach_command;
 use russh::client::{self, Config, Handle};
 use russh::{ChannelMsg, Disconnect};
 use tokio::sync::{mpsc, oneshot};
 
 use crate::auth::{load_ssh_key, HostKeyChecker, HostKeyPromptInfo, HostKeyVerdict};
+use crate::zellij::{self, ZellijNotice};
 use crate::SshError;
 
 /// How long the server gets to accept the TCP connection.
@@ -73,16 +71,34 @@ impl Default for SshConnectSpec {
     }
 }
 
+/// Instructions for a running PTY session.
 #[derive(Debug)]
 pub enum SshCommand {
+    /// Keystrokes or pasted text for the PTY.
     Input(Vec<u8>),
+    /// The terminal grid changed size.
     Resize { cols: u32, rows: u32 },
-    ExecDetached(String),
-    StartZellijEvents(String),
-    RefreshZellijSessions,
+    /// Runs a Zellij shell script on its own exec channel next to the PTY; its outcome comes
+    /// back as [`ZellijNotice::ActionDone`] carrying `label`.
+    ExecDetached { script: String, label: String },
+    /// Streams a session's events; `expect_creation` waits for a session the PTY is creating.
+    StartZellijEvents {
+        session: String,
+        expect_creation: bool,
+    },
+    /// Stops the events stream.
+    StopZellijEvents,
+    /// Lists sessions with their client counts.
+    ProbeZellijSessions,
+    /// Finds the session the PTY's `zellij` client is attached to after `delay_ms`.
+    ProbeZellijAttachment { delay_ms: u64 },
+    /// Re-reads tabs and panes of a session with the list commands.
+    ResyncZellij { session: String },
+    /// Closes the connection.
     Close,
 }
 
+/// What a running PTY session reports.
 #[derive(Debug)]
 pub enum SshEvent {
     Banner(String),
@@ -92,10 +108,8 @@ pub enum SshEvent {
         info: HostKeyPromptInfo,
         reply: oneshot::Sender<HostKeyVerdict>,
     },
-    ZellijDetected { version: String },
-    ZellijSessions(Vec<ZellijSession>),
-    ZellijEvent(ZellijEvent),
-    ExecOutput { command: String, output: String },
+    /// Something from the Zellij side of the connection.
+    Zellij(ZellijNotice),
     Error(String),
     Closed { reason: String, user_initiated: bool },
 }
@@ -267,40 +281,6 @@ pub async fn exec_on_handle(
     Ok(String::from_utf8_lossy(&buf).into_owned())
 }
 
-pub async fn run_zellij_events(
-    session: Arc<Handle<HostKeyChecker>>,
-    zellij_session: String,
-    event_tx: mpsc::Sender<SshEvent>,
-) -> Result<(), SshError> {
-    let mut channel = session
-        .channel_open_session()
-        .await
-        .map_err(|e| SshError::Ssh(e.to_string()))?;
-    channel
-        .exec(true, events_command(&zellij_session))
-        .await
-        .map_err(|e| SshError::Ssh(e.to_string()))?;
-
-    let mut line_buf = Vec::new();
-    while let Some(msg) = channel.wait().await {
-        match msg {
-            ChannelMsg::Data { ref data } => {
-                line_buf.extend_from_slice(data);
-                while let Some(pos) = line_buf.iter().position(|&b| b == b'\n') {
-                    let raw = line_buf.drain(..=pos).collect::<Vec<u8>>();
-                    let line = String::from_utf8_lossy(&raw);
-                    if let Ok(Some(ev)) = parse_event_line(&line) {
-                        let _ = event_tx.send(SshEvent::ZellijEvent(ev)).await;
-                    }
-                }
-            }
-            ChannelMsg::Eof | ChannelMsg::Close => break,
-            _ => {}
-        }
-    }
-    Ok(())
-}
-
 /// Connects an interactive SSH PTY session and bridges bytes/resizes/Zellij events over channels.
 pub async fn connect_and_run_pty(
     spec: SshConnectSpec,
@@ -357,54 +337,11 @@ pub async fn connect_and_run_pty(
         let _ = channel.data(line.as_bytes()).await;
     }
 
-    let mut zellij_events_abort: Option<tokio::task::AbortHandle> = None;
-    let mut zellij_probe_abort: Option<tokio::task::AbortHandle> = None;
-
-    if spec.zellij_detect {
-        let sess_probe = Arc::clone(&session);
-        let ev_tx_probe = event_tx.clone();
-        let auto_session = spec.zellij_auto_attach.clone();
-        let jh = tokio::spawn(async move {
-            if let Ok(ver) = exec_on_handle(&sess_probe, detect_command()).await {
-                let ver = ver.trim().to_owned();
-                if ver.contains("zellij") {
-                    let _ = ev_tx_probe
-                        .send(SshEvent::ZellijDetected { version: ver })
-                        .await;
-                    if let Ok(list_raw) = exec_on_handle(&sess_probe, list_sessions_command()).await
-                    {
-                        let sessions = parse_list_sessions(&list_raw);
-                        let _ = ev_tx_probe
-                            .send(SshEvent::ZellijSessions(sessions))
-                            .await;
-                    }
-                    if let Some(target) = auto_session {
-                        tokio::time::sleep(Duration::from_millis(900)).await;
-                        let tabs_cmd = openterm_zellij::list_tabs_command(&target);
-                        if let Ok(out) = exec_on_handle(&sess_probe, &tabs_cmd).await {
-                            let _ = ev_tx_probe
-                                .send(SshEvent::ExecOutput {
-                                    command: tabs_cmd,
-                                    output: out,
-                                })
-                                .await;
-                        }
-                        let panes_cmd = openterm_zellij::list_panes_command(&target);
-                        if let Ok(out) = exec_on_handle(&sess_probe, &panes_cmd).await {
-                            let _ = ev_tx_probe
-                                .send(SshEvent::ExecOutput {
-                                    command: panes_cmd,
-                                    output: out,
-                                })
-                                .await;
-                        }
-                        let _ = run_zellij_events(sess_probe, target, ev_tx_probe).await;
-                    }
-                }
-            }
-        });
-        zellij_probe_abort = Some(jh.abort_handle());
-    }
+    let mut zellij_events: Option<tokio::task::AbortHandle> = None;
+    let zellij_bootstrap = spec.zellij_detect.then(|| {
+        let (sess, tx) = (Arc::clone(&session), event_tx.clone());
+        tokio::spawn(async move { zellij::detect(&sess, &tx).await }).abort_handle()
+    });
 
     let mut close_reason = "disconnected".to_owned();
     let mut user_initiated = false;
@@ -437,36 +374,40 @@ pub async fn connect_and_run_pty(
                     Some(SshCommand::Resize { cols, rows }) => {
                         let _ = channel.window_change(cols, rows, 0, 0).await;
                     }
-                    Some(SshCommand::ExecDetached(command)) => {
-                        let sess = Arc::clone(&session);
-                        let ev_tx = event_tx.clone();
-                        tokio::spawn(async move {
-                            if let Ok(output) = exec_on_handle(&sess, &command).await {
-                                let _ = ev_tx.send(SshEvent::ExecOutput { command, output }).await;
-                            }
-                        });
+                    Some(SshCommand::ExecDetached { script, label }) => {
+                        let (sess, tx) = (Arc::clone(&session), event_tx.clone());
+                        tokio::spawn(async move { zellij::run_action(&sess, &tx, &script, label).await });
                     }
-                    Some(SshCommand::StartZellijEvents(name)) => {
-                        if let Some(h) = zellij_events_abort.take() {
-                            h.abort();
+                    Some(SshCommand::StartZellijEvents { session: name, expect_creation }) => {
+                        if let Some(task) = zellij_events.take() {
+                            task.abort();
                         }
-                        let sess = Arc::clone(&session);
-                        let ev_tx = event_tx.clone();
-                        let jh = tokio::spawn(async move {
-                            let _ = run_zellij_events(sess, name, ev_tx).await;
-                        });
-                        zellij_events_abort = Some(jh.abort_handle());
+                        let (sess, tx) = (Arc::clone(&session), event_tx.clone());
+                        zellij_events = Some(
+                            tokio::spawn(async move {
+                                zellij::run_events(&sess, &tx, name, expect_creation).await
+                            })
+                            .abort_handle(),
+                        );
                     }
-                    Some(SshCommand::RefreshZellijSessions) => {
-                        let sess = Arc::clone(&session);
-                        let ev_tx = event_tx.clone();
+                    Some(SshCommand::StopZellijEvents) => {
+                        if let Some(task) = zellij_events.take() {
+                            task.abort();
+                        }
+                    }
+                    Some(SshCommand::ProbeZellijSessions) => {
+                        let (sess, tx) = (Arc::clone(&session), event_tx.clone());
+                        tokio::spawn(async move { zellij::probe_sessions(&sess, &tx).await });
+                    }
+                    Some(SshCommand::ProbeZellijAttachment { delay_ms }) => {
+                        let (sess, tx) = (Arc::clone(&session), event_tx.clone());
                         tokio::spawn(async move {
-                            if let Ok(raw) = exec_on_handle(&sess, list_sessions_command()).await {
-                                let _ = ev_tx
-                                    .send(SshEvent::ZellijSessions(parse_list_sessions(&raw)))
-                                    .await;
-                            }
+                            zellij::probe_attachment(&sess, &tx, Duration::from_millis(delay_ms)).await
                         });
+                    }
+                    Some(SshCommand::ResyncZellij { session: name }) => {
+                        let (sess, tx) = (Arc::clone(&session), event_tx.clone());
+                        tokio::spawn(async move { zellij::resync(&sess, &tx, name).await });
                     }
                     Some(SshCommand::Close) | None => {
                         user_initiated = true;
@@ -480,11 +421,8 @@ pub async fn connect_and_run_pty(
         }
     }
 
-    if let Some(h) = zellij_probe_abort {
-        h.abort();
-    }
-    if let Some(h) = zellij_events_abort {
-        h.abort();
+    for task in [zellij_bootstrap, zellij_events].into_iter().flatten() {
+        task.abort();
     }
     let _ = session.disconnect(Disconnect::ByApplication, "", "en").await;
     let _ = event_tx

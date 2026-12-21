@@ -1,6 +1,5 @@
 use hobel::{col, el, row, text, El};
 use openterm_ssh::HostKeyVerdict;
-use openterm_zellij::attach_command;
 
 use crate::state::State;
 use crate::theme::{hexa, Palette};
@@ -237,109 +236,17 @@ pub fn active_modal(s: &State, p: &Palette) -> Option<El> {
         ));
     }
 
-    if s.zellij_picker_open {
-        let mut sessions_col = col().w_full().gap(6.0);
-        if let Some(sess) = s.active_session_ref() {
-            for zs in &sess.zellij.sessions {
-                let name = zs.name.clone();
-                let sid = sess.id;
-                sessions_col = sessions_col.child(
-                    row()
-                        .w_full()
-                        .padding(12.0)
-                        .radius(10.0)
-                        .fill(p.bg)
-                        .border(1.0, p.border_subtle)
-                        .justify_between()
-                        .on_press(move |st: &mut State| {
-                            if let Some(t) = st.sessions.iter_mut().find(|x| x.id == sid) {
-                                t.send_bytes(format!("{}\n", attach_command(&name, true)).into_bytes());
-                                t.zellij.active_session = Some(name.clone());
-                                if let Some(tx) = &t.cmd_tx {
-                                    let _ = tx.try_send(openterm_ssh::SshCommand::StartZellijEvents(name.clone()));
-                                }
-                            }
-                            st.zellij_picker_open = false;
-                        })
-                        .child(text(zs.name.clone()).font(mono(14.0, 600.0)).color(p.text))
-                        .child(
-                            text(if zs.exited { "resurrect" } else if zs.current { "current" } else { "attach" })
-                                .font(ts(11.5, 600.0))
-                                .color(p.badge_zellij),
-                        ),
-                );
-            }
-        }
-        return Some(backdrop(
-            col()
-                .w_full()
-                .max_w(420.0)
-                .padding(18.0)
-                .radius(18.0)
-                .fill(p.surface)
-                .border(1.0, p.border)
-                .gap(12.0)
-                .child(text("Zellij Sessions").font(ts(18.0, 700.0)).color(p.text))
-                .child(sessions_col)
-                .child(
-                    row()
-                        .w_full()
-                        .gap(8.0)
-                        .child(
-                            el().grow(1.0)
-                                .px(10.0)
-                                .py(8.0)
-                                .radius(8.0)
-                                .fill(p.bg)
-                                .border(1.0, p.border)
-                                .child(single_input(
-                                    "zellij-new-session",
-                                    &s.edits.zellij_new_name,
-                                    "New session name",
-                                    p,
-                                    false,
-                                    |st| &mut st.edits.zellij_new_name,
-                                )),
-                        )
-                        .child(
-                            el().px(14.0)
-                                .py(9.0)
-                                .radius(9.0)
-                                .fill(p.accent)
-                                .on_press(|st: &mut State| {
-                                    let name = st.edits.zellij_new_name.text.trim().to_owned();
-                                    if !name.is_empty() {
-                                        if let Some(t) = st.active_session_mut() {
-                                            t.send_bytes(format!("{}\n", attach_command(&name, true)).into_bytes());
-                                            t.zellij.active_session = Some(name.clone());
-                                            if let Some(cmd_tx) = &t.cmd_tx {
-                                                let _ = cmd_tx.try_send(openterm_ssh::SshCommand::StartZellijEvents(name));
-                                            }
-                                        }
-                                        st.edits.zellij_new_name = hobel::TextEdit::default();
-                                    }
-                                    st.zellij_picker_open = false;
-                                })
-                                .child(text("Attach").font(ts(12.5, 700.0)).color(p.accent_text)),
-                        ),
-                )
-                .child(
-                    el().w_full()
-                        .px(12.0)
-                        .py(8.0)
-                        .radius(9.0)
-                        .fill(p.surface_elevated)
-                        .center()
-                        .on_press(|st: &mut State| st.zellij_picker_open = false)
-                        .child(text("Close").color(p.text_muted)),
-                ),
-        ));
+    if let Some(dialog) = super::zellij_ui::zellij_dialog_modal(s, p) {
+        return Some(dialog);
+    }
+    if let Some(picker) = super::zellij_ui::zellij_picker_modal(s, p) {
+        return Some(picker);
     }
 
     None
 }
 
-fn backdrop(inner: El) -> El {
+pub(crate) fn backdrop(inner: El) -> El {
     el().key("modal-backdrop")
         .absolute(0.0, 0.0)
         .w_full()

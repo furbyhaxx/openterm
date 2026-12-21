@@ -13,12 +13,13 @@ use openterm_zellij::ZellijState;
 use tokio::sync::{mpsc, oneshot};
 use hobel::TextEdit;
 
+use super::zellij_actions::ZellijLink;
+use crate::terminal_view::TerminalViewState;
 use crate::views::joystick::Stick;
 use crate::views::keyboard_settings::KeyboardEditor;
 
 mod key_input;
 pub use key_input::*;
-use crate::terminal_view::TerminalViewState;
 
 #[derive(Clone, Debug, Default)]
 pub struct FormEdits {
@@ -30,6 +31,7 @@ pub struct FormEdits {
     pub sync_path: TextEdit,
     pub sync_pass: TextEdit,
     pub zellij_new_name: TextEdit,
+    pub zellij_rename: TextEdit,
     pub term_search: TextEdit,
     pub sftp_filter: TextEdit,
     pub sftp_new_dir: TextEdit,
@@ -101,6 +103,7 @@ pub struct TerminalSession {
     pub banner: Option<String>,
     pub cmd_tx: Option<mpsc::Sender<SshCommand>>,
     pub zellij: ZellijState,
+    pub zellij_link: ZellijLink,
     pub mods: KeyModState,
     /// When each sticky modifier was last tapped, to tell a double tap from two single taps.
     pub mod_taps: ModTaps,
@@ -143,6 +146,7 @@ impl TerminalSession {
             banner: None,
             cmd_tx: None,
             zellij: ZellijState::default(),
+            zellij_link: ZellijLink::default(),
             mods: KeyModState::default(),
             mod_taps: ModTaps::default(),
             stick: Stick::default(),
@@ -176,12 +180,6 @@ impl TerminalSession {
                 cols: u32::from(cols),
                 rows: u32::from(rows),
             });
-        }
-    }
-
-    pub fn exec_zellij(&self, command: String) {
-        if let Some(tx) = &self.cmd_tx {
-            let _ = tx.try_send(SshCommand::ExecDetached(command));
         }
     }
 }

@@ -1,0 +1,38 @@
+{"event":"initial_state","session_name":"dev","tabs":[{"tab_id":0,"position":0,"name":"Tab #1","is_fullscreen_active":false,"is_sync_panes_active":false,"are_floating_panes_visible":true}],"panes":[{"pane_id":"terminal_0","tab_id":0,"title":"Pane #1","is_plugin":false,"is_floating":false,"is_fullscreen":false,"is_suppressed":false,"is_selectable":true,"exited":false,"exit_status":null,"terminal_command":null,"plugin_url":null},{"pane_id":"plugin_0","tab_id":0,"title":"(.) - zellij:link","is_plugin":true,"is_floating":false,"is_fullscreen":false,"is_suppressed":true,"is_selectable":true,"exited":false,"exit_status":null,"terminal_command":null,"plugin_url":"zellij:link"},{"pane_id":"plugin_2","tab_id":0,"title":"tab-bar","is_plugin":true,"is_floating":false,"is_fullscreen":false,"is_suppressed":false,"is_selectable":false,"exited":false,"exit_status":null,"terminal_command":null,"plugin_url":"tab-bar"},{"pane_id":"plugin_3","tab_id":0,"title":"status-bar","is_plugin":true,"is_floating":false,"is_fullscreen":false,"is_suppressed":false,"is_selectable":false,"exited":false,"exit_status":null,"terminal_command":null,"plugin_url":"status-bar"},{"pane_id":"plugin_4","tab_id":0,"title":"About Zellij","is_plugin":true,"is_floating":true,"is_fullscreen":false,"is_suppressed":false,"is_selectable":true,"exited":false,"exit_status":null,"terminal_command":null,"plugin_url":"about"}],"clients":[{"client_id":1,"is_web_client":false,"tab_id":null,"pane_id":null,"mode":"locked"},{"client_id":6,"is_web_client":false,"tab_id":0,"pane_id":"plugin_4","mode":"locked"}]}
+{"event":"tab_created","tab":{"tab_id":1,"position":1,"name":"build","is_fullscreen_active":false,"is_sync_panes_active":false,"are_floating_panes_visible":false}}
+{"event":"pane_opened","pane":{"pane_id":"terminal_1","tab_id":1,"title":"Pane #1","is_plugin":false,"is_floating":false,"is_fullscreen":false,"is_suppressed":false,"is_selectable":true,"exited":false,"exit_status":null,"terminal_command":null,"plugin_url":null}}
+{"event":"pane_opened","pane":{"pane_id":"plugin_5","tab_id":1,"title":"tab-bar","is_plugin":true,"is_floating":false,"is_fullscreen":false,"is_suppressed":false,"is_selectable":false,"exited":false,"exit_status":null,"terminal_command":null,"plugin_url":"tab-bar"}}
+{"event":"pane_opened","pane":{"pane_id":"plugin_6","tab_id":1,"title":"status-bar","is_plugin":true,"is_floating":false,"is_fullscreen":false,"is_suppressed":false,"is_selectable":false,"exited":false,"exit_status":null,"terminal_command":null,"plugin_url":"status-bar"}}
+{"event":"tab_focused","client_id":6,"tab_id":1,"previous_tab_id":0}
+{"event":"pane_focused","client_id":6,"pane_id":"terminal_1","tab_id":1,"previous_pane_id":"plugin_4"}
+{"event":"pane_command_changed","pane_id":"terminal_1","tab_id":1,"command":["/bin/sh"],"is_foreground":false}
+{"event":"tab_renamed","tab_id":1,"name":"Build2","previous_name":"build"}
+{"event":"pane_opened","pane":{"pane_id":"terminal_2","tab_id":1,"title":"Pane #2","is_plugin":false,"is_floating":false,"is_fullscreen":false,"is_suppressed":false,"is_selectable":true,"exited":false,"exit_status":null,"terminal_command":null,"plugin_url":null}}
+{"event":"pane_focused","client_id":6,"pane_id":"terminal_2","tab_id":1,"previous_pane_id":"terminal_1"}
+{"event":"pane_command_changed","pane_id":"terminal_2","tab_id":1,"command":["/bin/sh"],"is_foreground":false}
+{"event":"pane_fullscreen_changed","pane_id":"terminal_2","tab_id":1,"is_fullscreen":true}
+{"event":"pane_fullscreen_changed","pane_id":"terminal_2","tab_id":1,"is_fullscreen":false}
+{"event":"pane_opened","pane":{"pane_id":"terminal_3","tab_id":1,"title":"Pane #3","is_plugin":false,"is_floating":true,"is_fullscreen":false,"is_suppressed":false,"is_selectable":true,"exited":false,"exit_status":null,"terminal_command":null,"plugin_url":null}}
+{"event":"pane_focused","client_id":6,"pane_id":"terminal_3","tab_id":1,"previous_pane_id":null}
+{"event":"pane_focused","client_id":6,"pane_id":"terminal_2","tab_id":1,"previous_pane_id":"terminal_3"}
+{"event":"pane_command_changed","pane_id":"terminal_3","tab_id":1,"command":["/bin/sh"],"is_foreground":false}
+{"event":"tab_focused","client_id":6,"tab_id":0,"previous_tab_id":1}
+{"event":"pane_focused","client_id":6,"pane_id":"plugin_4","tab_id":0,"previous_pane_id":"terminal_2"}
+{"event":"tab_focused","client_id":6,"tab_id":1,"previous_tab_id":0}
+{"event":"pane_focused","client_id":6,"pane_id":"terminal_2","tab_id":1,"previous_pane_id":"plugin_4"}
+{"event":"pane_closed","pane_id":"terminal_2","tab_id":1}
+{"event":"pane_focused","client_id":6,"pane_id":"terminal_1","tab_id":1,"previous_pane_id":"terminal_2"}
+{"event":"pane_closed","pane_id":"terminal_1","tab_id":1}
+{"event":"pane_closed","pane_id":"terminal_3","tab_id":1}
+{"event":"pane_closed","pane_id":"plugin_5","tab_id":1}
+{"event":"pane_closed","pane_id":"plugin_6","tab_id":1}
+{"event":"tab_closed","tab_id":1,"name":"Build2"}
+{"event":"tab_focused","client_id":6,"tab_id":0,"previous_tab_id":1}
+{"event":"pane_focused","client_id":6,"pane_id":"plugin_4","tab_id":0,"previous_pane_id":"terminal_1"}
+{"event":"tab_created","tab":{"tab_id":1,"position":1,"name":"Tab #2","is_fullscreen_active":false,"is_sync_panes_active":false,"are_floating_panes_visible":false}}
+{"event":"pane_opened","pane":{"pane_id":"terminal_4","tab_id":1,"title":"Pane #1","is_plugin":false,"is_floating":false,"is_fullscreen":false,"is_suppressed":false,"is_selectable":true,"exited":false,"exit_status":null,"terminal_command":null,"plugin_url":null}}
+{"event":"pane_opened","pane":{"pane_id":"plugin_7","tab_id":1,"title":"tab-bar","is_plugin":true,"is_floating":false,"is_fullscreen":false,"is_suppressed":false,"is_selectable":false,"exited":false,"exit_status":null,"terminal_command":null,"plugin_url":"tab-bar"}}
+{"event":"pane_opened","pane":{"pane_id":"plugin_8","tab_id":1,"title":"status-bar","is_plugin":true,"is_floating":false,"is_fullscreen":false,"is_suppressed":false,"is_selectable":false,"exited":false,"exit_status":null,"terminal_command":null,"plugin_url":"status-bar"}}
+{"event":"tab_focused","client_id":6,"tab_id":1,"previous_tab_id":0}
+{"event":"pane_focused","client_id":6,"pane_id":"terminal_4","tab_id":1,"previous_pane_id":"plugin_4"}
+{"event":"pane_command_changed","pane_id":"terminal_4","tab_id":1,"command":["/bin/sh"],"is_foreground":false}

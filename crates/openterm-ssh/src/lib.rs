@@ -5,6 +5,7 @@ pub mod remote_import;
 pub mod session;
 pub mod sftp;
 pub mod sync;
+pub mod zellij;
 
 #[cfg(test)]
 mod tests;
@@ -46,8 +47,8 @@ pub use remote_import::{
     DiscoveredKnownHosts, DiscoveredVault, FileData, LocalFs, RemoteDiscovery, RemoteFs,
 };
 pub use session::{
-    connect_and_run_pty, exec_once, run_zellij_events, SshAuthMethod, SshCommand, SshConnectSpec,
-    SshEvent,
+    connect_and_run_pty, exec_once, SshAuthMethod, SshCommand, SshConnectSpec, SshEvent,
 };
 pub use sftp::{SftpClient, SftpEntry, TransferDirection, TransferProgress, TransferStatus};
 pub use sync::{pull_remote_vault, push_remote_vault, sync_vault_over_ssh, SyncOutcome};
+pub use zellij::{exec_capture, EventsEnd, ExecCapture, ZellijNotice};
