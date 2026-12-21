@@ -1,0 +1,95 @@
+[workspace]
+resolver = "3"
+members = [
+    ".",
+    "crates/openterm-core",
+    "crates/openterm-zellij",
+    "crates/openterm-term",
+    "crates/openterm-ssh",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+repository = "https://github.com/furbyhaxx/openterm"
+
+[workspace.dependencies]
+openterm-core = { path = "crates/openterm-core" }
+openterm-zellij = { path = "crates/openterm-zellij" }
+openterm-term = { path = "crates/openterm-term" }
+openterm-ssh = { path = "crates/openterm-ssh" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+thiserror = "2"
+uuid = { version = "1", features = ["v4", "serde"] }
+base64 = "0.22"
+sha2 = "0.10"
+zeroize = { version = "1.8", features = ["derive"] }
+chrono = { version = "0.4", features = ["serde"] }
+tokio = { version = "1", features = ["rt-multi-thread", "sync", "time", "net", "io-util", "macros", "fs"] }
+url = "2"
+
+[package]
+name = "openterm"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[features]
+hot = ["hobel/hot"]
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+openterm-core.workspace = true
+openterm-zellij.workspace = true
+openterm-term.workspace = true
+openterm-ssh.workspace = true
+hobel = { git = "https://git.viitrium.io/nukular/hobel.git", rev = "7fdb316d3f2b3ee03a793ffa9cca4d11001a2046" }
+hobel-kit = { git = "https://git.viitrium.io/nukular/hobel.git", rev = "7fdb316d3f2b3ee03a793ffa9cca4d11001a2046" }
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+tokio.workspace = true
+url.workspace = true
+uuid.workspace = true
+zeroize.workspace = true
+base64.workspace = true
+ureq = { version = "3", default-features = false, features = ["rustls"] }
+chrono.workspace = true
+
+[target.'cfg(target_os = "android")'.dependencies]
+jni = "0.22.4"
+
+# Cargo does not inherit [patch.crates-io] from dependencies; match Hobel's root Cargo.toml.
+[patch.crates-io]
+wgpu-hal = { git = "https://git.viitrium.io/nukular/hobel.git", rev = "7fdb316d3f2b3ee03a793ffa9cca4d11001a2046" }
+naga = { git = "https://git.viitrium.io/nukular/hobel.git", rev = "7fdb316d3f2b3ee03a793ffa9cca4d11001a2046" }
+winit = { git = "https://git.viitrium.io/nukular/hobel.git", rev = "7fdb316d3f2b3ee03a793ffa9cca4d11001a2046" }
+sctk-adwaita = { git = "https://git.viitrium.io/nukular/hobel.git", rev = "7fdb316d3f2b3ee03a793ffa9cca4d11001a2046" }
+parley_engine = { git = "https://git.viitrium.io/nukular/hobel.git", rev = "7fdb316d3f2b3ee03a793ffa9cca4d11001a2046" }
+accesskit_windows = { git = "https://git.viitrium.io/nukular/hobel.git", rev = "7fdb316d3f2b3ee03a793ffa9cca4d11001a2046" }
+accesskit_atspi_common = { git = "https://git.viitrium.io/nukular/hobel.git", rev = "7fdb316d3f2b3ee03a793ffa9cca4d11001a2046" }
+accesskit_unix = { git = "https://git.viitrium.io/nukular/hobel.git", rev = "7fdb316d3f2b3ee03a793ffa9cca4d11001a2046" }
+accesskit_macos = { git = "https://git.viitrium.io/nukular/hobel.git", rev = "7fdb316d3f2b3ee03a793ffa9cca4d11001a2046" }
+accesskit_android = { git = "https://git.viitrium.io/nukular/hobel.git", rev = "7fdb316d3f2b3ee03a793ffa9cca4d11001a2046" }
+
+[profile.dev]
+opt-level = 0
+debug = "line-tables-only"
+
+[profile.dev.package."*"]
+debug = false
+
+[profile.release-fast]
+inherits = "release"
+opt-level = 2
+lto = "off"
+
+[profile.hobel-hot]
+inherits = "dev"
+debug = 0
+incremental = true

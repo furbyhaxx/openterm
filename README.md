@@ -1,0 +1,35 @@
+# OpenTerm
+
+OpenTerm is a native Rust/Hobel SSH client and terminal for Android and Linux. It brings a Termius-style mobile workspace without any cloud account, adds encrypted SSH/SFTP vault sync, decodes inline terminal images natively on the GPU (Kitty, Sixel, iTerm2), and integrates directly with Zellij 0.46+.
+
+## Quick Start
+
+```sh
+# Preview phone UI with realistic demo data
+cargo run -- --scene vault
+
+# Preview active terminal with Zellij bar + inline image
+cargo run -- --scene terminal
+
+# Run workspace tests
+just test
+
+# Build Android APK (x86_64 emulator)
+just apk-emu
+```
+
+## Features
+
+- **Vault & Hosts**: Groups, tags, pinned hosts, OS badges, quick connect (`ssh user@host -p 22`), LAN SSH discovery, host chains (`ProxyJump` ID or string spec), startup snippets, and per-host themes.
+- **Keychain**: Generate Ed25519 / ECDSA P-256 / P-384 keys, import OpenSSH/PEM key files via Android SAF or desktop picker, pick keys directly in the Host Editor, and verify SHA-256 `known_hosts` with MITM warnings (`Reject`, `Trust Once`, `Trust & Save`).
+- **Terminal**: `alacritty_terminal` VT/xterm emulation rendered on Hobel's GPU grid, 12 built-in themes, scrollback search, copy/paste extra keys, keyboard add-on (function keys, snippets, history, theme switcher, Zellij controls), OSC 52/7/133, and automatic reconnect with capped exponential backoff (`1s` to `30s`) plus keepalive (`15s` interval, `TCP_NODELAY`) and resume checks.
+- **Terminal Images**: Native Kitty Graphics Protocol (direct/chunked, RGB/RGBA/PNG/zlib), Sixel (`icy_sixel`), and iTerm2 OSC 1337 inline images rendered through cached zero-copy GPU pixel overlays that scroll into history and hide cleanly on alternate-screen apps (Zellij, vim, htop).
+- **Zellij Integration**: Automatic detection, session picker, live `zellij events` JSONL stream (aborted cleanly on session switch/disconnect), touch-friendly session/tab/mode/pane overlay bar.
+- **SFTP & Port Forwarding**: Pooled multi-tab SFTP browser (auto-reconnects once on transient drops) with filter, refresh, mkdir, preview/edit/save (512 KB preview cap), rename, delete, SAF/desktop streaming upload/download with live transfer queue, plus Local (`-L`), Remote (`-R`), and Dynamic SOCKS5 (`-D`) tunnels.
+- **Import, Export & SSH Sync**: Import `~/.ssh/config` and `known_hosts`, export/import encrypted `OTV1` vault bundles (`ChaCha20-Poly1305` + `scrypt`), and sync vaults over SFTP to any SSH host you control.
+- **Auto-Updater**: Same GitHub Releases strategy as OpenAudible (`furbyhaxx/openterm`). Debug builds only talk to loopback/emulator endpoints (`OPENTERM_UPDATE_API_URL`). Android opens the package installer only when you tap **Update**.
+
+## Git Remotes
+
+- `origin`: `https://git.viitrium.io/furbyhaxx/openterm.git`
+- `public`: `https://github.com/furbyhaxx/openterm.git`

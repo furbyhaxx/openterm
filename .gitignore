@@ -1,0 +1,6 @@
+/target
+/.worktrees
+/*.png
+/*.apk
+/*.log
+.env

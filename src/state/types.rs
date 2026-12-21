@@ -1,0 +1,351 @@
+use std::collections::HashMap;
+
+use chrono::{DateTime, Utc};
+use hobel::Pixels;
+use openterm_core::{
+    ForwardKind, HostOsIcon, KeyKind, KnownHostEntry, PortForwardRule, ZellijPolicy,
+};
+use openterm_ssh::{
+    ForwardHandle, HostKeyPromptInfo, HostKeyVerdict, SftpEntry, SshCommand, TransferProgress,
+};
+use openterm_term::{KeyModState, OpenTerm};
+use openterm_zellij::ZellijState;
+use tokio::sync::{mpsc, oneshot};
+use hobel::TextEdit;
+
+#[derive(Clone, Debug, Default)]
+pub struct FormEdits {
+    pub quick_connect: TextEdit,
+    pub lan_prefix: TextEdit,
+    pub key_label: TextEdit,
+    pub fwd_label: TextEdit,
+    pub fwd_port: TextEdit,
+    pub sync_path: TextEdit,
+    pub sync_pass: TextEdit,
+    pub zellij_new_name: TextEdit,
+    pub term_search: TextEdit,
+    pub sftp_filter: TextEdit,
+    pub sftp_new_dir: TextEdit,
+    pub sftp_rename: TextEdit,
+    pub sftp_editor: TextEdit,
+    pub he_label: TextEdit,
+    pub he_host: TextEdit,
+    pub he_port: TextEdit,
+    pub he_user: TextEdit,
+    pub he_pass: TextEdit,
+    pub he_key_path: TextEdit,
+    pub he_proxy_jump: TextEdit,
+    pub he_startup: TextEdit,
+    pub he_sftp_path: TextEdit,
+    pub he_tags: TextEdit,
+    pub he_zellij_session: TextEdit,
+    pub snippet_vars: Vec<TextEdit>,
+}
+use uuid::Uuid;
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum MainTab {
+    #[default]
+    Vault,
+    Connections,
+    Sftp,
+    Settings,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum VaultSection {
+    #[default]
+    Hosts,
+    Keychain,
+    Snippets,
+    PortForwards,
+    Logs,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum KeyboardAddonTab {
+    #[default]
+    None,
+    Keys,
+    Snippets,
+    History,
+    Theme,
+    Zellij,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum ConnectionStatus {
+    #[default]
+    Connecting,
+    Connected,
+    Closed,
+    Error,
+}
+
+pub struct TerminalSession {
+    pub id: Uuid,
+    pub host_id: Option<Uuid>,
+    pub title: String,
+    pub address: String,
+    pub term: OpenTerm,
+    pub status: ConnectionStatus,
+    pub status_text: String,
+    pub banner: Option<String>,
+    pub cmd_tx: Option<mpsc::Sender<SshCommand>>,
+    pub zellij: ZellijState,
+    pub mods: KeyModState,
+    pub addon: KeyboardAddonTab,
+    pub search_open: bool,
+    pub search_query: String,
+    pub theme_id: Option<String>,
+    pub font_size: Option<u8>,
+    pub started_at: DateTime<Utc>,
+    /// Cached Hobel pixel handles keyed by `image_id` -> `(generation, Pixels)`.
+    pub pixel_cache: HashMap<u32, (u64, Pixels)>,
+    pub log_buffer: String,
+    pub auto_reconnect: bool,
+    pub user_closed: bool,
+    pub reconnect_attempt: u32,
+    pub last_spec: Option<openterm_ssh::SshConnectSpec>,
+}
+
+impl TerminalSession {
+    pub fn new(
+        id: Uuid,
+        host_id: Option<Uuid>,
+        title: String,
+        address: String,
+        cols: u16,
+        rows: u16,
+        scrollback: usize,
+    ) -> Self {
+        Self {
+            id,
+            host_id,
+            title,
+            address,
+            term: OpenTerm::new(cols, rows, scrollback),
+            status: ConnectionStatus::Connecting,
+            status_text: "Connecting...".into(),
+            banner: None,
+            cmd_tx: None,
+            zellij: ZellijState::default(),
+            mods: KeyModState::default(),
+            addon: KeyboardAddonTab::None,
+            search_open: false,
+            search_query: String::new(),
+            theme_id: None,
+            font_size: None,
+            started_at: Utc::now(),
+            pixel_cache: HashMap::new(),
+            log_buffer: String::new(),
+            auto_reconnect: true,
+            user_closed: false,
+            reconnect_attempt: 0,
+            last_spec: None,
+        }
+    }
+
+    pub fn send_bytes(&self, bytes: Vec<u8>) {
+        if let Some(tx) = &self.cmd_tx {
+            let _ = tx.try_send(SshCommand::Input(bytes));
+        }
+    }
+
+    pub fn send_resize(&mut self, cols: u16, rows: u16) {
+        self.term.resize(cols, rows);
+        if let Some(tx) = &self.cmd_tx {
+            let _ = tx.try_send(SshCommand::Resize {
+                cols: u32::from(cols),
+                rows: u32::from(rows),
+            });
+        }
+    }
+
+    pub fn exec_zellij(&self, command: String) {
+        if let Some(tx) = &self.cmd_tx {
+            let _ = tx.try_send(SshCommand::ExecDetached(command));
+        }
+    }
+}
+
+#[derive(Clone, Debug)]
+pub struct SftpTab {
+    pub id: Uuid,
+    pub host_id: Uuid,
+    pub title: String,
+    pub current_path: String,
+    pub entries: Vec<SftpEntry>,
+    pub loading: bool,
+    pub error: Option<String>,
+    pub preview_path: Option<String>,
+    pub preview_text: String,
+    pub preview_truncated: bool,
+    pub editing: bool,
+    pub filter: String,
+    pub new_dir_open: bool,
+    pub new_dir_name: String,
+    pub rename_target: Option<String>,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum SftpViewMode {
+    #[default]
+    Browser,
+    Transfers,
+}
+
+pub struct ActiveForward {
+    pub rule: PortForwardRule,
+    pub handle: Option<ForwardHandle>,
+    pub status: String,
+    pub active: bool,
+}
+
+pub struct PendingHostKeyPrompt {
+    pub session_id: Uuid,
+    pub info: HostKeyPromptInfo,
+    pub reply: Option<oneshot::Sender<HostKeyVerdict>>,
+}
+
+#[derive(Clone, Debug)]
+pub struct HostEditorDraft {
+    pub existing_id: Option<Uuid>,
+    pub label: String,
+    pub hostname: String,
+    pub port: String,
+    pub username: String,
+    pub password: String,
+    pub identity_file_path: String,
+    pub proxy_jump: String,
+    pub startup_command: String,
+    pub default_sftp_path: String,
+    pub tags: String,
+    pub os_icon: HostOsIcon,
+    pub zellij_mode: ZellijPolicy,
+    pub zellij_session: String,
+    pub forward_agent: bool,
+    pub pinned: bool,
+    pub group_id: Option<Uuid>,
+    pub key_id: Option<Uuid>,
+    pub identity_id: Option<Uuid>,
+    pub theme_id: Option<String>,
+}
+
+impl Default for HostEditorDraft {
+    fn default() -> Self {
+        Self {
+            existing_id: None,
+            label: String::new(),
+            hostname: String::new(),
+            port: "22".into(),
+            username: "root".into(),
+            password: String::new(),
+            identity_file_path: String::new(),
+            proxy_jump: String::new(),
+            startup_command: String::new(),
+            default_sftp_path: String::new(),
+            tags: String::new(),
+            os_icon: HostOsIcon::Linux,
+            zellij_mode: ZellijPolicy::Detect,
+            zellij_session: "main".into(),
+            forward_agent: false,
+            pinned: false,
+            group_id: None,
+            key_id: None,
+            identity_id: None,
+            theme_id: None,
+        }
+    }
+}
+
+#[derive(Clone, Debug)]
+pub struct SnippetPrompt {
+    pub snippet_id: Uuid,
+    pub label: String,
+    pub template: String,
+    pub vars: Vec<(String, String)>,
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct KeyDraft {
+    pub open: bool,
+    pub label: String,
+    pub kind: Option<KeyKind>,
+    pub import_pem: String,
+}
+
+#[derive(Clone, Debug)]
+pub struct ForwardDraft {
+    pub open: bool,
+    pub label: String,
+    pub host_id: Option<Uuid>,
+    pub kind: ForwardKind,
+    pub bind_host: String,
+    pub bind_port: String,
+    pub target_host: String,
+    pub target_port: String,
+}
+
+impl Default for ForwardDraft {
+    fn default() -> Self {
+        Self {
+            open: false,
+            label: String::new(),
+            host_id: None,
+            kind: ForwardKind::Local,
+            bind_host: "127.0.0.1".into(),
+            bind_port: "8080".into(),
+            target_host: "127.0.0.1".into(),
+            target_port: "80".into(),
+        }
+    }
+}
+
+#[derive(Clone, Debug)]
+pub struct SyncDraft {
+    pub open: bool,
+    pub passphrase: String,
+    pub status: String,
+    pub busy: bool,
+}
+
+impl Default for SyncDraft {
+    fn default() -> Self {
+        Self {
+            open: false,
+            passphrase: String::new(),
+            status: String::new(),
+            busy: false,
+        }
+    }
+}
+
+pub fn make_known_host(info: &HostKeyPromptInfo) -> KnownHostEntry {
+    let pattern = if info.port == 22 {
+        info.host.clone()
+    } else {
+        format!("[{}]:{}", info.host, info.port)
+    };
+    KnownHostEntry {
+        id: Uuid::new_v4(),
+        host_pattern: pattern,
+        algorithm: info.algorithm.clone(),
+        public_key_base64: info.public_key_base64.clone(),
+        fingerprint_sha256: info.fingerprint_sha256.clone(),
+        trusted_at: Utc::now(),
+    }
+}
+
+pub fn transfers_summary(transfers: &[TransferProgress]) -> (usize, usize) {
+    let active = transfers
+        .iter()
+        .filter(|t| {
+            matches!(
+                t.status,
+                openterm_ssh::TransferStatus::Queued | openterm_ssh::TransferStatus::Running
+            )
+        })
+        .count();
+    (active, transfers.len())
+}

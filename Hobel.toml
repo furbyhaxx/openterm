@@ -1,0 +1,22 @@
+[app]
+name = "OpenTerm"
+id = "dev.rune.app_openterm"
+version = "0.1.0"
+build_number = 1
+icon = "assets/icon.png"
+schemes = ["openterm", "ssh", "sftp"]
+
+[app.capabilities]
+connectivity = true
+biometrics = true
+share_targets = ["text/plain", "image/*", "*/*"]
+android_permissions = ["POST_NOTIFICATIONS", "REQUEST_INSTALL_PACKAGES"]
+
+[run]
+patch = ["src/theme.rs", "src/views/**/*.rs"]
+bin = "openterm"
+
+[build.android]
+abis = ["arm64-v8a", "x86_64"]
+min_sdk = 26
+manifest = "AndroidManifest.xml"
