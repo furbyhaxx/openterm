@@ -290,7 +290,7 @@ async fn prompt_for_password(
         // A listener that drops the prompt cannot ask anyone: fail as plain wrong credentials.
         let password = match answer.await {
             Err(_) => return Ok(false),
-            Ok(None) => return Err(SshError::Ssh("sign-in cancelled".into())),
+            Ok(None) => return Err(SshError::SignInCancelled),
             Ok(Some(password)) => password,
         };
         if try_password(session, &spec.user, &password).await {
@@ -365,8 +365,9 @@ pub async fn connect_and_run_pty(
         Ok(s) => Arc::new(s),
         Err(err) => {
             let msg = err.to_string();
+            let user_initiated = matches!(err, SshError::SignInCancelled);
             let _ = event_tx.send(SshEvent::Error(msg.clone())).await;
-            let _ = event_tx.send(SshEvent::Closed { reason: msg, user_initiated: false }).await;
+            let _ = event_tx.send(SshEvent::Closed { reason: msg, user_initiated }).await;
             return;
         }
     };

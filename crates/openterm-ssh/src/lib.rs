@@ -34,6 +34,8 @@ pub enum SshError {
     Core(#[from] openterm_core::CoreError),
     #[error("connection closed")]
     Closed,
+    #[error("sign-in cancelled")]
+    SignInCancelled,
 }
 
 pub use auth::{
