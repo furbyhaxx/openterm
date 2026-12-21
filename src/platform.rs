@@ -29,16 +29,16 @@ pub fn save_vault_to_disk(vault: &Vault) -> Result<(), String> {
     Ok(())
 }
 
-pub fn read_local_ssh_config() -> Result<String, String> {
-    let home = std::env::var_os("HOME").ok_or("HOME environment variable not set")?;
-    let path = PathBuf::from(home).join(".ssh").join("config");
-    std::fs::read_to_string(&path).map_err(|e| format!("{}: {e}", path.display()))
+/// Whether this device has a `~/.ssh` of its own to import from. Android apps have none; their
+/// SSH material lives on a server the user names.
+pub fn local_ssh_available() -> bool {
+    !cfg!(target_os = "android")
+        && std::env::var_os("HOME").is_some_and(|home| PathBuf::from(home).join(".ssh").is_dir())
 }
 
-pub fn read_local_known_hosts() -> Result<String, String> {
-    let home = std::env::var_os("HOME").ok_or("HOME environment variable not set")?;
-    let path = PathBuf::from(home).join(".ssh").join("known_hosts");
-    std::fs::read_to_string(&path).map_err(|e| format!("{}: {e}", path.display()))
+/// Stores the vault sync passphrase in the system credential store (off the UI thread).
+pub fn store_sync_passphrase_in_background(passphrase: String) {
+    hobel::task::spawn("store-sync-passphrase", move || store_sync_passphrase(&passphrase)).ok();
 }
 
 pub fn store_sync_passphrase(passphrase: &str) {

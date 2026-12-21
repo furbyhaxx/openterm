@@ -1,6 +1,8 @@
+pub mod import;
 pub mod model;
 pub mod snippets;
 pub mod ssh_config;
+pub mod ssh_include;
 pub mod themes;
 pub mod vault_crypto;
 
@@ -23,11 +25,19 @@ pub enum CoreError {
     InvalidTarget(String),
 }
 
+pub use import::{
+    apply_import, preview_import, ImportChoice, ImportKey, ImportSource, ImportSummary,
+    ImportVault,
+};
 pub use model::*;
 pub use snippets::{extract_variables, render_snippet};
 pub use ssh_config::{
     config_to_hosts, format_known_host_line, parse_known_hosts, parse_ssh_config,
     sha256_fingerprint_b64, SshConfigEntry,
+};
+pub use ssh_include::{
+    expand_remote_path, flatten_includes, glob_match, has_glob_chars, include_patterns,
+    resolve_include_path, IncludedFile, MAX_INCLUDE_DEPTH,
 };
 pub use themes::{find_theme, BUILTIN_THEMES, TerminalTheme};
 pub use vault_crypto::{

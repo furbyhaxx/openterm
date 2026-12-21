@@ -1,6 +1,7 @@
 pub mod connections;
 pub mod forwarding;
 pub mod host_editor;
+pub mod import_wizard;
 pub mod keychain;
 pub mod logs;
 pub mod modals;

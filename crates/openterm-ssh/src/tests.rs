@@ -9,8 +9,8 @@ mod tests {
     use tokio::sync::mpsc;
 
     use crate::{
-        connect_and_run_pty, exec_once, SftpClient, SshAuthMethod, SshCommand, SshConnectSpec,
-        SshEvent,
+        connect_and_discover, connect_and_run_pty, discover, exec_once, DiscoverOptions, LocalFs,
+        SftpClient, SshAuthMethod, SshCommand, SshConnectSpec, SshEvent,
     };
 
     fn local_spec(auto_trust: bool) -> SshConnectSpec {
@@ -30,6 +30,46 @@ mod tests {
             auto_trust_unknown: auto_trust,
             ..SshConnectSpec::default()
         }
+    }
+
+    #[tokio::test]
+    #[ignore = "requires local sshd and user ~/.ssh/id_ed25519"]
+    async fn live_remote_discovery_matches_the_account_files() {
+        let options = DiscoverOptions::default();
+        let found = connect_and_discover(&local_spec(true), None, &options)
+            .await
+            .expect("remote discovery over SFTP should succeed");
+
+        // The server is this machine, so its file system is the oracle.
+        let oracle = discover(&LocalFs::from_env().expect("HOME set"), &options)
+            .await
+            .expect("local discovery");
+
+        let config = found.config.as_ref().expect("~/.ssh/config on the server");
+        let known = found.known_hosts.as_ref().expect("~/.ssh/known_hosts on the server");
+        let key_names: Vec<&str> = found.keys.iter().map(|k| k.name.as_str()).collect();
+        eprintln!(
+            "remote discovery: home={} config_hosts={} included_files={} known_hosts={} (hashed {}) keys={:?} vaults={}",
+            found.home,
+            config.host_count,
+            config.included_files.len(),
+            known.entries,
+            known.hashed,
+            key_names,
+            found.vaults.len()
+        );
+
+        let local_config = oracle.config.as_ref().expect("local config");
+        assert!(config.host_count > 0, "expected hosts in ~/.ssh/config");
+        assert_eq!(config.host_count, local_config.host_count);
+        assert_eq!(config.included_files, local_config.included_files);
+        assert_eq!(known.entries, oracle.known_hosts.as_ref().unwrap().entries);
+        let mut oracle_keys: Vec<&str> = oracle.keys.iter().map(|k| k.name.as_str()).collect();
+        let mut remote_keys = key_names.clone();
+        oracle_keys.sort_unstable();
+        remote_keys.sort_unstable();
+        assert_eq!(remote_keys, oracle_keys);
+        assert!(!remote_keys.is_empty(), "expected at least one private key in ~/.ssh");
     }
 
     #[tokio::test]

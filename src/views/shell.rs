@@ -50,11 +50,15 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
                     .child(super::terminal_screen::tablet_terminal_screen(s, cx, &p)),
             );
         } else {
-            let content = match s.main_tab {
-                MainTab::Settings => super::settings::settings_screen(s, &p),
-                MainTab::Sftp => super::sftp::sftp_screen(s, &p),
-                MainTab::Connections => super::connections::connections_screen(s, &p),
-                MainTab::Vault => super::vault::vault_screen(s, &p),
+            let content = if s.import_wizard.open {
+                super::import_wizard::import_wizard_screen(s, &p)
+            } else {
+                match s.main_tab {
+                    MainTab::Settings => super::settings::settings_screen(s, &p),
+                    MainTab::Sftp => super::sftp::sftp_screen(s, &p),
+                    MainTab::Connections => super::connections::connections_screen(s, &p),
+                    MainTab::Vault => super::vault::vault_screen(s, &p),
+                }
             };
             shell = shell.child(
                 row()
@@ -79,11 +83,15 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
     }
 
     // Phone shell: 3 bottom tabs (Vaults | Connections | Settings) like Termius 8.1.0.
-    let body = match s.main_tab {
-        MainTab::Vault => super::vault::vault_screen(s, &p),
-        MainTab::Connections => super::connections::connections_screen(s, &p),
-        MainTab::Sftp => super::sftp::sftp_screen(s, &p),
-        MainTab::Settings => super::settings::settings_screen(s, &p),
+    let body = if s.import_wizard.open {
+        super::import_wizard::import_wizard_screen(s, &p)
+    } else {
+        match s.main_tab {
+            MainTab::Vault => super::vault::vault_screen(s, &p),
+            MainTab::Connections => super::connections::connections_screen(s, &p),
+            MainTab::Sftp => super::sftp::sftp_screen(s, &p),
+            MainTab::Settings => super::settings::settings_screen(s, &p),
+        }
     };
 
     let mut shell = pad_edges(
@@ -104,7 +112,9 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
         shell = shell.child(toast_bar(toast, &p));
     }
 
-    shell = shell.child(phone_bottom_nav(s, &p));
+    if !s.import_wizard.open {
+        shell = shell.child(phone_bottom_nav(s, &p));
+    }
 
     if let Some(modal) = super::modals::active_modal(s, &p) {
         shell = shell.child(modal);
