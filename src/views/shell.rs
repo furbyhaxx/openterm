@@ -20,7 +20,7 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
             safe_left,
         )
         .child(super::terminal_screen::phone_terminal_screen(s, cx, &p));
-        if let Some(modal) = super::modals::active_modal(s, &p) {
+        if let Some(modal) = modal_above_keyboard(s, &p, cx) {
             screen = screen.child(modal);
         }
         return screen;
@@ -76,7 +76,7 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
         if let Some(toast) = &s.toast {
             shell = shell.child(toast_bar(toast, &p));
         }
-        if let Some(modal) = super::modals::active_modal(s, &p) {
+        if let Some(modal) = modal_above_keyboard(s, &p, cx) {
             shell = shell.child(modal);
         }
         return shell;
@@ -116,11 +116,16 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
         shell = shell.child(phone_bottom_nav(s, &p));
     }
 
-    if let Some(modal) = super::modals::active_modal(s, &p) {
+    if let Some(modal) = modal_above_keyboard(s, &p, cx) {
         shell = shell.child(modal);
     }
 
     shell
+}
+
+/// The open modal, its card centred in the part of the screen the soft keyboard leaves free.
+fn modal_above_keyboard(s: &State, p: &Palette, cx: &Cx<State>) -> Option<El> {
+    super::modals::active_modal(s, p).map(|m| m.pb(16.0 + cx.keyboard_inset()))
 }
 
 fn toast_bar(toast: &str, p: &Palette) -> El {

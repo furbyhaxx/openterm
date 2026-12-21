@@ -353,3 +353,7 @@ pub(crate) fn backdrop(inner: El) -> El {
         .padding(16.0)
         .child(inner)
 }
+
+#[cfg(test)]
+#[path = "modals_tests.rs"]
+mod modals_tests;
