@@ -1,0 +1,11 @@
+{"event":"mode_changed","client_id":6,"mode":"normal","previous_mode":"locked"}
+{"event":"client_attached","client_id":27,"is_web_client":false}
+{"event":"tab_focused","client_id":27,"tab_id":1,"previous_tab_id":null}
+{"event":"pane_focused","client_id":27,"pane_id":"terminal_4","tab_id":1,"previous_pane_id":null}
+{"event":"mode_changed","client_id":27,"mode":"locked","previous_mode":null}
+{"event":"tab_focused","client_id":6,"tab_id":0,"previous_tab_id":1}
+{"event":"pane_focused","client_id":6,"pane_id":"plugin_4","tab_id":0,"previous_pane_id":"terminal_4"}
+{"event":"tab_focused","client_id":6,"tab_id":1,"previous_tab_id":0}
+{"event":"pane_focused","client_id":6,"pane_id":"terminal_4","tab_id":1,"previous_pane_id":"plugin_4"}
+{"event":"session_renamed","name":"dev","previous_name":"dev"}
+{"event":"client_detached","client_id":27}

@@ -1,4 +1,7 @@
 #[cfg(test)]
+mod zellij_live;
+
+#[cfg(test)]
 mod tests {
     use std::sync::atomic::{AtomicU64, Ordering};
     use std::sync::Arc;
@@ -13,7 +16,7 @@ mod tests {
         SshEvent,
     };
 
-    fn local_spec(auto_trust: bool) -> SshConnectSpec {
+    pub(super) fn local_spec(auto_trust: bool) -> SshConnectSpec {
         let user = std::env::var("USER").unwrap_or_else(|_| "furbyhaxx".into());
         let known_hosts = std::env::var_os("HOME")
             .and_then(|h| {
