@@ -4,7 +4,7 @@
 mod connect;
 mod review;
 mod select;
-mod widgets;
+pub(crate) mod widgets;
 
 #[cfg(test)]
 mod import_wizard_tests;

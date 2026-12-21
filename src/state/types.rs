@@ -6,7 +6,8 @@ use openterm_core::{
     ForwardKind, HostOsIcon, KeyKind, KnownHostEntry, PortForwardRule, ZellijPolicy,
 };
 use openterm_ssh::{
-    ForwardHandle, HostKeyPromptInfo, HostKeyVerdict, SftpEntry, SshCommand, TransferProgress,
+    ForwardHandle, HostKeyPromptInfo, HostKeyVerdict, PasswordPromptInfo, SftpEntry, SshCommand,
+    TransferProgress,
 };
 use openterm_term::{KeyModState, OpenTerm};
 use openterm_zellij::ZellijState;
@@ -50,6 +51,7 @@ pub struct FormEdits {
     pub he_zellij_session: TextEdit,
     pub snippet_vars: Vec<TextEdit>,
     pub kb_editor: KeyboardEditor,
+    pub password_prompt: TextEdit,
 }
 use uuid::Uuid;
 
@@ -215,6 +217,24 @@ pub struct ActiveForward {
     pub handle: Option<ForwardHandle>,
     pub status: String,
     pub active: bool,
+}
+
+/// The server wants a password no stored credential gave; `conn_id` is the terminal session or
+/// SFTP tab whose connection asked.
+pub struct PendingPasswordPrompt {
+    pub conn_id: Uuid,
+    pub host_id: Option<Uuid>,
+    pub info: PasswordPromptInfo,
+    pub save: bool,
+    pub reply: Option<oneshot::Sender<Option<String>>>,
+}
+
+/// A password the user typed, kept until the connection that asked for it signs in.
+pub struct SubmittedPassword {
+    pub conn_id: Uuid,
+    pub host_id: Option<Uuid>,
+    pub password: String,
+    pub save: bool,
 }
 
 pub struct PendingHostKeyPrompt {

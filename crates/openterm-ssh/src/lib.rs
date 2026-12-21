@@ -47,7 +47,8 @@ pub use remote_import::{
     DiscoveredKnownHosts, DiscoveredVault, FileData, LocalFs, RemoteDiscovery, RemoteFs,
 };
 pub use session::{
-    connect_and_run_pty, exec_once, SshAuthMethod, SshCommand, SshConnectSpec, SshEvent,
+    connect_and_run_pty, exec_once, PasswordPromptInfo, SshAuthMethod, SshCommand, SshConnectSpec,
+    SshEvent,
 };
 pub use sftp::{SftpClient, SftpEntry, TransferDirection, TransferProgress, TransferStatus};
 pub use sync::{pull_remote_vault, push_remote_vault, sync_vault_over_ssh, SyncOutcome};

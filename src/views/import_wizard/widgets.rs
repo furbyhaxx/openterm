@@ -91,7 +91,7 @@ pub(super) fn field(label: &str, input: El, p: &Palette) -> El {
 }
 
 /// A tappable row with a check box, a title, and an optional detail line.
-pub(super) fn check_row(
+pub(crate) fn check_row(
     key: impl Into<String>,
     on: bool,
     title: &str,

@@ -108,6 +108,12 @@ pub enum SshEvent {
         info: HostKeyPromptInfo,
         reply: oneshot::Sender<HostKeyVerdict>,
     },
+    /// No stored credential worked: ask the user for the account password. Dropping `reply` or
+    /// answering `None` cancels the connection.
+    PasswordPrompt {
+        info: PasswordPromptInfo,
+        reply: oneshot::Sender<Option<String>>,
+    },
     /// Something from the Zellij side of the connection.
     Zellij(ZellijNotice),
     Error(String),
@@ -238,6 +244,9 @@ pub async fn open_authenticated_session(
             }
         }
     }
+    if !authenticated && let Some(events) = event_tx {
+        authenticated = prompt_for_password(&mut session, spec, events).await?;
+    }
 
     if !authenticated {
         return Err(SshError::AuthFailed {
@@ -247,6 +256,72 @@ pub async fn open_authenticated_session(
     }
 
     Ok(session)
+}
+
+/// How many passwords the user may try before the connection gives up.
+const PASSWORD_ATTEMPTS: u32 = 3;
+
+/// What the password prompt shows.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PasswordPromptInfo {
+    pub user: String,
+    pub host: String,
+    pub port: u16,
+    /// 1 for the first ask; higher after a wrong password.
+    pub attempt: u32,
+}
+
+async fn prompt_for_password(
+    session: &mut Handle<HostKeyChecker>,
+    spec: &SshConnectSpec,
+    events: &mpsc::Sender<SshEvent>,
+) -> Result<bool, SshError> {
+    for attempt in 1..=PASSWORD_ATTEMPTS {
+        let (reply, answer) = oneshot::channel();
+        let info = PasswordPromptInfo {
+            user: spec.user.clone(),
+            host: spec.host.clone(),
+            port: spec.port,
+            attempt,
+        };
+        if events.send(SshEvent::PasswordPrompt { info, reply }).await.is_err() {
+            return Ok(false);
+        }
+        // A listener that drops the prompt cannot ask anyone: fail as plain wrong credentials.
+        let password = match answer.await {
+            Err(_) => return Ok(false),
+            Ok(None) => return Err(SshError::Ssh("sign-in cancelled".into())),
+            Ok(Some(password)) => password,
+        };
+        if try_password(session, &spec.user, &password).await {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
+/// Password auth, then keyboard-interactive answering every prompt with the password (servers
+/// with `PasswordAuthentication no` often still take it that way).
+async fn try_password(session: &mut Handle<HostKeyChecker>, user: &str, password: &str) -> bool {
+    if session
+        .authenticate_password(user, password)
+        .await
+        .is_ok_and(|r| r.success())
+    {
+        return true;
+    }
+    let mut step = session.authenticate_keyboard_interactive_start(user, None).await;
+    for _ in 0..4 {
+        match step {
+            Ok(russh::client::KeyboardInteractiveAuthResponse::Success) => return true,
+            Ok(russh::client::KeyboardInteractiveAuthResponse::InfoRequest { prompts, .. }) => {
+                let answers = prompts.iter().map(|_| password.to_owned()).collect();
+                step = session.authenticate_keyboard_interactive_respond(answers).await;
+            }
+            _ => return false,
+        }
+    }
+    false
 }
 
 pub async fn exec_once(spec: &SshConnectSpec, command: &str) -> Result<String, SshError> {

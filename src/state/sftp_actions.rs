@@ -85,20 +85,29 @@ impl State {
         };
         let slot = self.sftp_pool_slot(tab_id);
         let spec = self.build_connect_spec(&host, 80, 24);
+        let host_id = host.id;
         let (ev_tx, mut ev_rx) = mpsc::channel::<SshEvent>(16);
         let h_prompt = handle.clone();
         rt.spawn(async move {
             while let Some(ev) = ev_rx.recv().await {
-                if let SshEvent::HostKeyPrompt { info, reply } = ev {
-                    let h = h_prompt.clone();
-                    h.update_if(move |state, _| {
-                        state.host_key_prompt = Some(PendingHostKeyPrompt {
-                            session_id: tab_id,
-                            info,
-                            reply: Some(reply),
+                match ev {
+                    SshEvent::HostKeyPrompt { info, reply } => {
+                        h_prompt.update_if(move |state, _| {
+                            state.host_key_prompt = Some(PendingHostKeyPrompt {
+                                session_id: tab_id,
+                                info,
+                                reply: Some(reply),
+                            });
+                            true
                         });
-                        true
-                    });
+                    }
+                    SshEvent::PasswordPrompt { info, reply } => {
+                        h_prompt.update_if(move |state, tx| {
+                            state.open_password_prompt(tab_id, Some(host_id), info, reply, tx);
+                            true
+                        });
+                    }
+                    _ => {}
                 }
             }
         });
@@ -122,7 +131,10 @@ impl State {
                 match op(client).await {
                     Ok((returned, val)) => {
                         *slot.lock().await = Some(returned);
-                        handle.update_if(move |state, _| apply(state, Ok(val)));
+                        handle.update_if(move |state, _| {
+                            state.accept_submitted_password(tab_id);
+                            apply(state, Ok(val))
+                        });
                         return;
                     }
                     Err(e) => {

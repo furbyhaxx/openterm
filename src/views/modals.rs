@@ -49,6 +49,99 @@ pub fn update_banner(version: &str, p: &Palette) -> El {
     )
 }
 
+fn password_modal(s: &State, pw: &crate::state::PendingPasswordPrompt, p: &Palette) -> El {
+    let retry = pw.info.attempt > 1;
+    let field = single_input(
+        crate::state::ssh_actions::PASSWORD_FIELD_KEY,
+        &s.edits.password_prompt,
+        "Password",
+        p,
+        true,
+        |st| &mut st.edits.password_prompt,
+    )
+    .autofill(hobel::Autofill::CurrentPassword)
+    .on_submit(|st: &mut State, _| st.resolve_password_prompt(true));
+    let mut card = col()
+        .key("password-prompt")
+        .w_full()
+        .max_w(440.0)
+        .padding(20.0)
+        .radius(18.0)
+        .fill(p.surface)
+        .border(1.0, if retry { p.danger } else { p.border })
+        .gap(12.0)
+        .role("dialog")
+        .label("Password needed")
+        .on_escape(|st: &mut State, _| st.resolve_password_prompt(false))
+        .child(text("Password needed").font(ts(18.0, 700.0)).color(p.text))
+        .child(
+            text(format!("{}@{}:{}", pw.info.user, pw.info.host, pw.info.port))
+                .font(mono(14.0, 600.0))
+                .color(p.text_muted)
+                .wrap(),
+        );
+    if retry {
+        card = card.child(
+            text(format!("Wrong password. Try again ({} of 3).", pw.info.attempt))
+                .font(ts(14.0, 600.0))
+                .color(p.danger),
+        );
+    }
+    card = card.child(
+        el().w_full()
+            .min_h(48.0)
+            .px(12.0)
+            .radius(10.0)
+            .fill(p.bg)
+            .border(1.0, p.border)
+            .items_center()
+            .child(field),
+    );
+    if pw.host_id.is_some() {
+        card = card.child(crate::views::import_wizard::widgets::check_row(
+            "password-prompt-save",
+            pw.save,
+            "Save password in the vault",
+            Some("Stored encrypted with your vault; otherwise kept only until the app closes.".into()),
+            p,
+            |st: &mut State| {
+                if let Some(prompt) = st.password_prompt.as_mut() {
+                    prompt.save = !prompt.save;
+                }
+            },
+        ));
+    }
+    backdrop(
+        card.child(
+            row()
+                .w_full()
+                .gap(10.0)
+                .child(
+                    el().key("password-prompt-cancel")
+                        .grow(1.0)
+                        .min_h(48.0)
+                        .radius(10.0)
+                        .fill(p.surface_elevated)
+                        .center()
+                        .label("Cancel")
+                        .on_press(|st: &mut State| st.resolve_password_prompt(false))
+                        .child(text("Cancel").font(ts(15.0, 600.0)).color(p.text)),
+                )
+                .child(
+                    el().key("password-prompt-submit")
+                        .grow(2.0)
+                        .min_h(48.0)
+                        .radius(10.0)
+                        .fill(p.accent)
+                        .center()
+                        .label("Sign in")
+                        .on_press(|st: &mut State| st.resolve_password_prompt(true))
+                        .child(text("Sign in").font(ts(15.0, 700.0)).color(p.accent_text)),
+                ),
+        ),
+    )
+}
+
 pub fn active_modal(s: &State, p: &Palette) -> Option<El> {
     if let Some(draft) = &s.host_editor {
         return Some(super::host_editor::host_editor_modal(s, draft, p));
@@ -162,6 +255,10 @@ pub fn active_modal(s: &State, p: &Palette) -> Option<El> {
                         ),
                 ),
         ));
+    }
+
+    if let Some(pw) = &s.password_prompt {
+        return Some(password_modal(s, pw, p));
     }
 
     if let Some(sp) = &s.snippet_prompt {

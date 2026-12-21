@@ -42,6 +42,11 @@ pub struct State {
     pub active_forwards: Vec<ActiveForward>,
     pub host_editor: Option<HostEditorDraft>,
     pub host_key_prompt: Option<PendingHostKeyPrompt>,
+    pub password_prompt: Option<PendingPasswordPrompt>,
+    pub submitted_password: Option<SubmittedPassword>,
+    /// Passwords typed at a prompt this run, by host, so reconnects and new tabs don't ask again.
+    /// Never persisted unless the user ticked "save".
+    pub session_passwords: HashMap<Uuid, String>,
     pub snippet_prompt: Option<SnippetPrompt>,
     pub snippet_editor: Option<Snippet>,
     pub key_draft: KeyDraft,
@@ -91,6 +96,9 @@ impl Default for State {
             active_forwards: Vec::new(),
             host_editor: None,
             host_key_prompt: None,
+            password_prompt: None,
+            submitted_password: None,
+            session_passwords: HashMap::new(),
             snippet_prompt: None,
             snippet_editor: None,
             key_draft: KeyDraft::default(),

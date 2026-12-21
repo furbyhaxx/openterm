@@ -14,11 +14,13 @@ use uuid::Uuid;
 
 use super::types::{
     make_known_host, ActiveForward, ConnectionStatus, MainTab, PendingHostKeyPrompt,
-    TerminalSession,
+    PendingPasswordPrompt, SubmittedPassword, TerminalSession,
 };
 use super::State;
 
 const MAX_RECONNECT_ATTEMPTS: u32 = 8;
+/// Key of the password prompt's text field.
+pub const PASSWORD_FIELD_KEY: &str = "password-prompt-field";
 
 fn reconnect_backoff_secs(attempt: u32) -> u64 {
     match attempt {
@@ -96,6 +98,9 @@ impl State {
             && !pw.is_empty() {
                 auth.push(SshAuthMethod::Password(pw));
             }
+        if let Some(pw) = self.session_passwords.get(&host.id) {
+            auth.push(SshAuthMethod::Password(pw.clone()));
+        }
         auth.push(SshAuthMethod::AutoLocalKeys);
 
         let jump_host = host
@@ -348,6 +353,7 @@ impl State {
                 let cols = sess.term.cols();
                 let rows = sess.term.rows();
                 sess.send_resize(cols, rows);
+                self.accept_submitted_password(session_id);
                 true
             }
             SshEvent::Data(bytes) => {
@@ -396,6 +402,11 @@ impl State {
                     info,
                     reply: Some(reply),
                 });
+                true
+            }
+            SshEvent::PasswordPrompt { info, reply } => {
+                let host_id = sess.host_id;
+                self.open_password_prompt(session_id, host_id, info, reply, tx);
                 true
             }
             SshEvent::Zellij(notice) => self.handle_zellij_notice(session_id, notice, tx),
@@ -469,6 +480,67 @@ impl State {
         if let Some(reply) = prompt.reply.take() {
             let _ = reply.send(verdict);
         }
+    }
+
+    /// Shows the password prompt for connection `conn_id` and puts the cursor in its field.
+    pub fn open_password_prompt(
+        &mut self,
+        conn_id: Uuid,
+        host_id: Option<Uuid>,
+        info: openterm_ssh::PasswordPromptInfo,
+        reply: tokio::sync::oneshot::Sender<Option<String>>,
+        tx: &mut Tx,
+    ) {
+        let save = self
+            .submitted_password
+            .as_ref()
+            .is_some_and(|p| p.conn_id == conn_id && p.save);
+        self.edits.password_prompt = hobel::TextEdit::default();
+        self.password_prompt = Some(PendingPasswordPrompt {
+            conn_id,
+            host_id,
+            info,
+            save,
+            reply: Some(reply),
+        });
+        tx.focus(PASSWORD_FIELD_KEY, false);
+    }
+
+    /// Sends the typed password (`Some`) or a cancel (`None`) back to the waiting connection.
+    pub fn resolve_password_prompt(&mut self, submit: bool) {
+        let Some(mut prompt) = self.password_prompt.take() else {
+            return;
+        };
+        let password = std::mem::take(&mut self.edits.password_prompt.text);
+        self.edits.password_prompt = hobel::TextEdit::default();
+        let answer = (submit && !password.is_empty()).then_some(password);
+        if let Some(pw) = &answer {
+            self.submitted_password = Some(SubmittedPassword {
+                conn_id: prompt.conn_id,
+                host_id: prompt.host_id,
+                password: pw.clone(),
+                save: prompt.save,
+            });
+        }
+        if let Some(reply) = prompt.reply.take() {
+            let _ = reply.send(answer);
+        }
+    }
+
+    /// Connection `conn_id` signed in: remember the password it was given for this run, and in
+    /// the vault when the user asked to save it.
+    pub fn accept_submitted_password(&mut self, conn_id: Uuid) {
+        let Some(sub) = self.submitted_password.take_if(|s| s.conn_id == conn_id) else {
+            return;
+        };
+        let Some(host_id) = sub.host_id else { return };
+        if sub.save
+            && let Some(host) = self.vault.hosts.iter_mut().find(|h| h.id == host_id)
+        {
+            host.password = Some(sub.password.clone());
+            self.persist_vault();
+        }
+        self.session_passwords.insert(host_id, sub.password);
     }
 
     pub fn handle_open_url(&mut self, url: &str, tx: &mut Tx) {
@@ -669,3 +741,7 @@ impl State {
         });
     }
 }
+
+#[cfg(test)]
+#[path = "password_prompt_tests.rs"]
+mod password_prompt_tests;
