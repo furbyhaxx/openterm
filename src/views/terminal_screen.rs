@@ -153,7 +153,7 @@ fn connection_status_strip(sess: &TerminalSession, p: &Palette) -> El {
 }
 
 fn search_bar(s: &State, sess: &TerminalSession, p: &Palette) -> El {
-    let hits = sess.term.search(&s.edits.term_search.text).len();
+    let hits = sess.term.search_status().total;
     let sid = sess.id;
     border_bottom(
         row()

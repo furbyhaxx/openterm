@@ -8,7 +8,6 @@ use openterm_ssh::{
     connect_and_run_pty, scan_subnet_ssh, spawn_port_forward, sync_vault_over_ssh, HostKeyVerdict,
     SshAuthMethod, SshCommand, SshConnectSpec, SshEvent,
 };
-use openterm_term::TermEvent;
 use tokio::sync::mpsc;
 use uuid::Uuid;
 
@@ -224,7 +223,7 @@ impl State {
                 _ => sess.zellij.clear_attachment(),
             }
             let (cmd_tx, cmd_rx) = mpsc::channel::<SshCommand>(64);
-            let (ev_tx, mut ev_rx) = mpsc::channel::<SshEvent>(256);
+            let (ev_tx, ev_rx) = mpsc::channel::<SshEvent>(256);
             let close = cmd_tx.downgrade();
             sess.cmd_tx = Some(cmd_tx);
             sess.status = ConnectionStatus::Connecting;
@@ -241,12 +240,7 @@ impl State {
                 ).await;
             });
 
-            rt.spawn(async move {
-                while let Some(ev) = ev_rx.recv().await {
-                    let h = handle.clone();
-                    h.update_if(move |state, tx| state.handle_ssh_event(session_id, ev, tx));
-                }
-            });
+            super::terminal_actions::spawn_event_pump(&rt, handle, session_id, ev_rx);
         }
     }
 
@@ -363,46 +357,7 @@ impl State {
                 self.accept_submitted_password(session_id);
                 true
             }
-            SshEvent::Data(bytes) => {
-                if self.vault.settings.save_session_logs && sess.log_buffer.len() < 256 * 1024 {
-                    let s = String::from_utf8_lossy(&bytes);
-                    sess.log_buffer.push_str(&s);
-                }
-                sess.term.feed(&bytes);
-                sess.watch_for_zellij_client(&bytes);
-                sync_pixel_cache(sess);
-                let term_events = sess.term.drain_events();
-                let mut clip_write = None;
-                for tev in term_events {
-                    match tev {
-                        TermEvent::PtyWrite(resp) => sess.send_bytes(resp),
-                        TermEvent::Title(t) => {
-                            if !t.is_empty() {
-                                sess.title = t;
-                            }
-                        }
-                        TermEvent::Bell => {
-                            tx.haptic(hobel::Haptic::Selection);
-                        }
-                        TermEvent::ClipboardWrite(b64) => {
-                            clip_write = Some(b64);
-                        }
-                        _ => {}
-                    }
-                }
-                if let Some(b64) = clip_write
-                    && !matches!(
-                        self.vault.settings.osc52_policy,
-                        openterm_core::Osc52Policy::Disabled
-                    ) {
-                        use base64::Engine as _;
-                        if let Ok(decoded) = base64::engine::general_purpose::STANDARD.decode(b64)
-                            && let Ok(text) = String::from_utf8(decoded) {
-                                tx.copy(&text);
-                            }
-                    }
-                true
-            }
+            SshEvent::Data(bytes) => self.handle_terminal_data(session_id, &bytes, tx),
             SshEvent::HostKeyPrompt { info, reply } => {
                 self.host_key_prompt = Some(PendingHostKeyPrompt {
                     session_id,

@@ -33,7 +33,8 @@ fn poll(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
     }
     let notices = s.notices.poll(clock, tx);
     s.sync_system_bars(tx);
-    views::joystick::poll(s, clock, tx) || notices
+    let terminal = terminal_view::poll(s, clock, tx);
+    views::joystick::poll(s, clock, tx) || notices || terminal
 }
 
 pub fn build_app() -> App<State> {
@@ -43,6 +44,8 @@ pub fn build_app() -> App<State> {
         .on_open_url(State::receive_url)
         .on_receive_share(State::receive_share)
         .on_ime(terminal_view::on_ime)
+        .on_focus(terminal_view::on_focus)
+        .on_modifiers(terminal_view::on_modifiers)
         .on_key_capture(|s, ev, tx| {
             state::shortcuts::on_key_capture(s, ev, tx) || terminal_view::on_key_capture(s, ev, tx)
         });

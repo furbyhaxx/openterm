@@ -179,10 +179,20 @@ impl TerminalSession {
         }
     }
 
-    pub fn send_bytes(&self, bytes: Vec<u8>) {
-        if let Some(tx) = &self.cmd_tx {
-            let _ = tx.try_send(SshCommand::Input(bytes));
+    /// Sends `bytes` to the shell, only while connected. Input for a session that is down is
+    /// dropped and counted (see `TerminalViewState::dropped_input`), never queued, so it cannot
+    /// reach the next connection. Returns whether it was sent.
+    pub fn send_bytes(&self, bytes: Vec<u8>) -> bool {
+        if bytes.is_empty() {
+            return false;
         }
+        if self.status == ConnectionStatus::Connected
+            && let Some(tx) = &self.cmd_tx
+        {
+            return tx.try_send(SshCommand::Input(bytes)).is_ok();
+        }
+        self.view.note_dropped_input();
+        false
     }
 
     pub fn send_resize(&mut self, cols: u16, rows: u16) {

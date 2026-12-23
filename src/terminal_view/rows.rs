@@ -7,6 +7,7 @@ use std::rc::Rc;
 use hobel::{color::srgb_decode, Color, GridRow, Shape, Span, TextStyle};
 use openterm_core::TerminalTheme;
 use openterm_term::terminal::{CellColor, CellSnapshot, CellStyleFlags};
+use openterm_term::LinkSpan;
 
 use super::box_drawing;
 use super::metrics::Metrics;
@@ -68,6 +69,53 @@ impl Paint<'_> {
     }
 }
 
+/// What a stretch of a row is marked as; a later kind wins over an earlier one.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum MarkKind {
+    /// The link under the pointer: underlined.
+    Link,
+    /// A search match.
+    Hit,
+    /// The match the search stands on.
+    Current,
+}
+
+/// Columns `first..=last` of a row marked as `kind`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Mark {
+    pub first: u16,
+    pub last: u16,
+    pub kind: MarkKind,
+}
+
+/// Share of the search colour a match is tinted with, over its own background.
+const HIT_MIX: f32 = 0.4;
+/// Contrast a marked cell's text keeps with its background.
+const MIN_CONTRAST: f32 = 4.5;
+
+/// Whether columns `first..=last` cover the cell at `col`; a wide character and its spacer
+/// are covered together.
+fn covers(first: u16, last: u16, col: u16, wide: bool, spacer: bool) -> bool {
+    let hit = |c: u16| (first..=last).contains(&c);
+    hit(col) || (wide && hit(col + 1)) || (spacer && col > 0 && hit(col - 1))
+}
+
+fn contrast(a: Color, b: Color) -> f32 {
+    let (hi, lo) = if a.luminance() > b.luminance() { (a, b) } else { (b, a) };
+    (hi.luminance() + 0.05) / (lo.luminance() + 0.05)
+}
+
+/// `fg` when it reads on `bg`, else black or white, whichever reads better.
+fn readable(fg: Color, bg: Color) -> Color {
+    if contrast(fg, bg) >= MIN_CONTRAST {
+        fg
+    } else if contrast(Color::BLACK, bg) >= contrast(Color::WHITE, bg) {
+        Color::BLACK
+    } else {
+        Color::WHITE
+    }
+}
+
 /// A run of cells sharing text colour and weight, as a span of the row's line.
 struct Ink {
     start: usize,
@@ -111,11 +159,13 @@ fn glyph_style(base: TextStyle, bold: bool, italic: bool) -> TextStyle {
     style
 }
 
-/// Builds one row from its cells; `selected` is the selected column range, inclusive.
-pub fn build_row(p: &Paint<'_>, cells: &[CellSnapshot], selected: Option<(u16, u16)>) -> GridRow {
+/// Builds one row from its cells; `selected` is the selected column range, inclusive, and
+/// `marks` the search matches and the link to show on it.
+pub fn build_row(p: &Paint<'_>, cells: &[CellSnapshot], selected: Option<(u16, u16)>, marks: &[Mark]) -> GridRow {
     let cols = cells.len();
     let (default_fg, default_bg) = (p.fg(), p.bg());
     let selection_bg = hex(p.theme.selection);
+    let search_bg = hex(p.theme.ansi[3]);
     let (cw, ch) = (p.metrics.cell_w, p.metrics.cell_h);
     let rule = (ch / 16.0).round().max(1.0);
 
@@ -138,12 +188,19 @@ pub fn build_row(p: &Paint<'_>, cells: &[CellSnapshot], selected: Option<(u16, u
         if cell.flags.contains(CellStyleFlags::DIM) {
             fg = fg.mix(bg, DIM_MIX);
         }
-        let in_selection = selected.is_some_and(|(first, last)| {
-            let hit = |c: u16| (first..=last).contains(&c);
-            hit(col) || (wide && hit(col + 1)) || (spacer && col > 0 && hit(col - 1))
-        });
+        let in_selection = selected.is_some_and(|(first, last)| covers(first, last, col, wide, spacer));
         if in_selection {
             bg = selection_bg;
+        }
+        let mark = marks
+            .iter()
+            .filter(|m| covers(m.first, m.last, col, wide, spacer))
+            .map(|m| m.kind)
+            .max();
+        match mark {
+            Some(MarkKind::Hit) => (fg, bg) = (readable(fg, bg.mix(search_bg, HIT_MIX)), bg.mix(search_bg, HIT_MIX)),
+            Some(MarkKind::Current) => (fg, bg) = (readable(fg, search_bg), search_bg),
+            _ => {}
         }
         if cell.flags.contains(CellStyleFlags::HIDDEN) {
             fg = bg;
@@ -178,7 +235,7 @@ pub fn build_row(p: &Paint<'_>, cells: &[CellSnapshot], selected: Option<(u16, u
         } else {
             line.push(c);
         }
-        if cell.flags.contains(CellStyleFlags::UNDERLINE) {
+        if cell.flags.contains(CellStyleFlags::UNDERLINE) || mark == Some(MarkKind::Link) {
             shape = shape.rect([x0, (ch - 1.0 - rule).max(0.0), x1 - x0, rule], fg);
         }
         if cell.flags.contains(CellStyleFlags::STRIKE) {
@@ -200,12 +257,13 @@ pub fn build_row(p: &Paint<'_>, cells: &[CellSnapshot], selected: Option<(u16, u
     row.shape(shape)
 }
 
-/// Reads and builds the rows of the screen, reusing a cached row whose cells, selection and
-/// style did not change.
+/// Reads and builds the rows of the screen, reusing a cached row whose cells, selection, marks
+/// and style did not change. `link` is the link to underline (the one under the pointer).
 pub fn build_rows(
     term: &openterm_term::OpenTerm,
     p: &Paint<'_>,
     selection: Option<Selection>,
+    link: Option<&LinkSpan>,
     cache: &mut RowCache,
 ) -> Vec<Rc<GridRow>> {
     let rows = term.rows();
@@ -215,21 +273,37 @@ pub fn build_rows(
         cache.rows.clear();
         cache.rows.resize(usize::from(rows), None);
     }
-    let history = term.history_size() as i32;
     let cols = term.cols();
     let mut out = Vec::with_capacity(usize::from(rows));
     for vis in 0..rows {
-        let selected = selection.and_then(|s| s.columns_on(term.viewport_abs_line(vis) + history, cols));
-        let key = term.row_digest(vis) ^ selected.map_or(0, |(a, b)| (u64::from(a) << 20 | u64::from(b) << 4) | 1 << 62);
+        let line = term.viewport_abs_line(vis);
+        let selected = selection.and_then(|s| s.columns_on(term.line_serial(line), cols));
+        let mut marks: Vec<Mark> = term
+            .search_hits_on(vis)
+            .into_iter()
+            .map(|h| Mark { first: h.first, last: h.last, kind: if h.current { MarkKind::Current } else { MarkKind::Hit } })
+            .collect();
+        if let Some((first, last)) = link.and_then(|l| l.columns_on(line, cols)) {
+            marks.push(Mark { first, last, kind: MarkKind::Link });
+        }
+        let key = term.row_digest(vis)
+            ^ selected.map_or(0, |(a, b)| (u64::from(a) << 20 | u64::from(b) << 4) | 1 << 62)
+            ^ marks_key(&marks);
         let slot = &mut cache.rows[usize::from(vis)];
         match slot {
             Some((k, row)) if *k == key => out.push(Rc::clone(row)),
             _ => {
-                let row = Rc::new(build_row(p, &term.row_cells(vis), selected));
+                let row = Rc::new(build_row(p, &term.row_cells(vis), selected, &marks));
                 *slot = Some((key, Rc::clone(&row)));
                 out.push(row);
             }
         }
     }
     out
+}
+
+fn marks_key(marks: &[Mark]) -> u64 {
+    marks.iter().fold(0u64, |h, m| {
+        h.rotate_left(13) ^ (u64::from(m.first) << 24 | u64::from(m.last) << 8 | m.kind as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15)
+    })
 }
