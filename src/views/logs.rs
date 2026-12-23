@@ -4,7 +4,11 @@ use crate::state::State;
 use crate::theme::Palette;
 use crate::views::ui::{mono, ts};
 
-pub fn logs_screen(s: &State, p: &Palette) -> El {
+pub fn logs_screen(s: &State, ui: &crate::theme::Ui) -> El {
+    super::vault::section_screen(s, None, Vec::new(), [logs_body(s, ui)], ui)
+}
+
+fn logs_body(s: &State, p: &Palette) -> El {
     let mut wrap = col().w_full().gap(10.0).child(
         text(format!("SESSION LOGS ({})", s.vault.session_logs.len()))
             .font(ts(11.0, 700.0))

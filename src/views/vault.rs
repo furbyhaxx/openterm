@@ -1,119 +1,86 @@
-use hobel::{col, el, row, text, El};
+use hobel::{col, el, row, text, El, Icon};
+use hobel_icons as icons;
 use openterm_core::Host;
 
 use crate::state::import_wizard::WizardSource;
 use crate::state::{HostEditorDraft, State, VaultSection};
-use crate::theme::Palette;
-use crate::views::ui::{mono, single_input, ts, vscroll};
+use crate::theme::{Palette, Ui};
+use crate::views::ui::{
+    chip, icon_button, mono, screen_header, single_input, ts, vscroll, GUTTER,
+};
 
-pub fn vault_screen(s: &State, p: &Palette) -> El {
-    let header = row()
-        .key("vault-header")
-        .w_full()
-        .px(16.0)
-        .py(14.0)
-        .justify_between()
-        .items_center()
-        .child(
-            col()
-                .gap(2.0)
-                .child(text("Vault").font(ts(24.0, 700.0)).color(p.text))
-                .child(
-                    text(format!(
-                        "{} hosts · {} keys · {} snippets",
-                        s.vault.hosts.len(),
-                        s.vault.keys.len(),
-                        s.vault.snippets.len()
-                    ))
-                    .font(ts(12.0, 400.0))
-                    .color(p.text_muted),
-                ),
-        )
-        .child(
-            row()
-                .gap(8.0)
-                .items_center()
-                .child(
-                    el()
-                        .key("vault-import")
-                        .min_h(44.0)
-                        .px(14.0)
-                        .radius(10.0)
-                        .fill(p.surface_elevated)
-                        .border(1.0, p.border)
-                        .center()
-                        .label("Import hosts and keys")
-                        .on_press(|s: &mut State| s.open_import_wizard(WizardSource::Server))
-                        .child(text("Import").font(ts(14.0, 600.0)).color(p.text)),
-                )
-                .child(
-                    el()
-                        .key("vault-add-host")
-                        .min_h(44.0)
-                        .px(14.0)
-                        .radius(10.0)
-                        .fill(p.accent)
-                        .center()
-                        .label("Add Host")
-                        .on_press(new_host_editor)
-                        .child(text("+ Host").font(ts(14.0, 700.0)).color(p.accent_text)),
-                ),
-        );
+const SECTIONS: [(VaultSection, &str, &Icon); 5] = [
+    (VaultSection::Hosts, "Hosts", &icons::SERVER),
+    (VaultSection::Keychain, "Keychain", &icons::KEY),
+    (VaultSection::Snippets, "Snippets", &icons::CODE),
+    (VaultSection::PortForwards, "Forwards", &icons::ARROW_UP_DOWN),
+    (VaultSection::Logs, "Logs", &icons::HISTORY),
+];
 
-    let sections = row().key("vault-sections").w_full().px(16.0).py(4.0).gap(6.0).scroll_x();
-    let sections = [
-        (VaultSection::Hosts, "Hosts"),
-        (VaultSection::Keychain, "Keychain"),
-        (VaultSection::Snippets, "Snippets"),
-        (VaultSection::PortForwards, "Forwards"),
-        (VaultSection::Logs, "Logs"),
-    ]
-    .into_iter()
-    .fold(sections, |r, (sec, lbl)| {
-        let active = s.vault_section == sec;
-        r.child(
-            el()
-                .key(format!("vsec/{lbl}"))
-                .min_h(44.0)
-                .px(16.0)
-                .radius(22.0)
-                .center()
-                .fill(if active { p.accent } else { p.surface })
-                .border(1.0, if active { p.accent } else { p.border_subtle })
-                .label(lbl)
-                .on_press(move |s: &mut State| s.vault_section = sec)
-                .child(
-                    text(lbl)
-                        .font(ts(13.0, 600.0))
-                        .color(if active { p.accent_text } else { p.text_muted }),
-                ),
-        )
+pub fn vault_screen(s: &State, ui: &Ui) -> El {
+    match s.vault_section {
+        VaultSection::Hosts => hosts_screen(s, ui),
+        VaultSection::Keychain => super::keychain::keychain_screen(s, ui),
+        VaultSection::Snippets => super::snippets::snippets_screen(s, ui),
+        VaultSection::PortForwards => super::forwarding::forwarding_screen(s, ui),
+        VaultSection::Logs => super::logs::logs_screen(s, ui),
+    }
+}
+
+/// The frame every section of the Vaults tab uses: the header with the section's actions, the
+/// section chips on phones (wide windows have the rail), then the scrolling body.
+pub fn section_screen(
+    s: &State,
+    detail: Option<String>,
+    actions: Vec<El>,
+    body: impl IntoIterator<Item = El>,
+    ui: &Ui,
+) -> El {
+    let name = SECTIONS
+        .iter()
+        .find(|(v, ..)| *v == s.vault_section)
+        .map_or("Hosts", |(_, name, _)| name);
+    let chips = (!ui.wide).then(|| {
+        let chips = row().key("vault-sections").w_full().shrink().px(GUTTER).py(4.0).gap(8.0).scroll_x();
+        SECTIONS.iter().fold(chips, |r, &(section, name, glyph)| {
+            r.child(
+                chip(format!("vsec/{name}"), Some(glyph), name, s.vault_section == section, ui)
+                    .on_press(move |s: &mut State| s.vault_section = section),
+            )
+        })
     });
-
-    let body = match s.vault_section {
-        VaultSection::Hosts => hosts_section(s, p),
-        VaultSection::Keychain => super::keychain::keychain_screen(s, p),
-        VaultSection::Snippets => super::snippets::snippets_screen(s, p),
-        VaultSection::PortForwards => super::forwarding::forwarding_screen(s, p),
-        VaultSection::Logs => super::logs::logs_screen(s, p),
-    };
-
     col()
         .key("vault-screen")
         .w_full()
         .h_full()
         .min_h(0.0)
-        .child(header)
-        .child(sections)
-        .child(el().h(8.0))
+        .child(screen_header(if ui.wide { name } else { "Vaults" }, detail, actions, ui))
+        .children(chips)
         .child(
-            vscroll(col().w_full().grow(1.0).min_h(0.0))
-                .px(16.0)
-                .py(4.0)
-                .gap(10.0)
-                .child(body)
-                .child(el().h(80.0)),
+            vscroll(col().key(format!("section-scroll/{name}")).w_full().grow(1.0).min_h(0.0)).child(
+                col()
+                    .w_full()
+                    .px(GUTTER)
+                    .pt(8.0)
+                    .pb(32.0)
+                    .gap(16.0)
+                    .children(body),
+            ),
         )
+}
+
+fn hosts_screen(s: &State, ui: &Ui) -> El {
+    let actions = vec![
+        icon_button("vault-import", &icons::DOWNLOAD, "Import hosts and keys", ui)
+            .on_press(|s: &mut State| s.open_import_wizard(WizardSource::Server)),
+        icon_button("vault-add-host", &icons::PLUS, "Add host", ui).on_press(new_host_editor),
+    ];
+    let detail = match s.vault.hosts.len() {
+        0 => None,
+        1 => Some("1 host".to_owned()),
+        n => Some(format!("{n} hosts")),
+    };
+    section_screen(s, detail, actions, [hosts_section(s, ui)], ui)
 }
 
 fn hosts_section(s: &State, p: &Palette) -> El {

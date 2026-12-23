@@ -5,7 +5,11 @@ use crate::state::State;
 use crate::theme::Palette;
 use crate::views::ui::{mono, single_input, ts};
 
-pub fn forwarding_screen(s: &State, p: &Palette) -> El {
+pub fn forwarding_screen(s: &State, ui: &crate::theme::Ui) -> El {
+    super::vault::section_screen(s, None, Vec::new(), [forwarding_body(s, ui)], ui)
+}
+
+fn forwarding_body(s: &State, p: &Palette) -> El {
     let mut wrap = col().w_full().gap(10.0);
 
     wrap = wrap.child(
