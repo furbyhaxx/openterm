@@ -7,7 +7,7 @@ Rust/Hobel SSH client and terminal for Android and Linux with Termius-style UI/U
 - `crates/openterm-core`: Vault domain model, encrypted `OTV1` bundle (`ChaCha20-Poly1305` + `scrypt`), 3-way/LWW merge, OpenSSH config (with `Include`) and `known_hosts` parsers, import preview/apply (IdentityFile and ProxyJump linking), snippet templates, and terminal themes.
 - `crates/openterm-zellij`: Zellij 0.46+ CLI/JSON/JSONL protocol parsers (`list-sessions`, `list-tabs`, `list-panes`, `events`), state reducer, and shell-quoted command builders.
 - `crates/openterm-term`: `alacritty_terminal` VT/xterm wrapper, streaming escape demuxer (Kitty Graphics, Sixel, iTerm2 OSC 1337, OSC 7/52/133), bounded RGBA image store, and key/mouse/paste encoders.
-- `crates/openterm-ssh`: `russh` + `russh-sftp` async engine (PTY, `ProxyJump`, keygen, SFTP browser, port forwarding `-L`/`-R`/`-D`, Zellij exec/events, SSH vault sync, LAN discovery, remote import discovery of `~/.ssh` material).
+- `crates/openterm-ssh`: `russh` + `russh-sftp` async engine (PTY, `ProxyJump`, keygen, SFTP browser (listing, preview/edit with change detection, streamed uploads and downloads, file operations), key deployment, port forwarding `-L`/`-R`/`-D`, Zellij exec/events, SSH vault sync, LAN discovery, remote import discovery of `~/.ssh` material).
 - `src/`: Hobel app, Termius-inspired adaptive UI (phone bottom bar / tablet top tabs), GPU terminal grid + zero-copy `El::pixels` image overlays, and GitHub Releases auto-updater (`furbyhaxx/openterm`).
 
 ## Development Artifacts

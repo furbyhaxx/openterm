@@ -56,7 +56,7 @@ pub(crate) fn init(state: &State, handle: AppHandle<State>) {
                 forward.active = false;
                 forward.status = "Stopped".into();
             }
-            state.sftp_clients.clear();
+            state.sftp_stop_all();
             true
         });
     });

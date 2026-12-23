@@ -1,5 +1,7 @@
 pub mod auth;
+pub mod deploy;
 pub mod discover;
+pub mod exec;
 pub mod forward;
 pub mod remote_import;
 pub mod session;
@@ -27,7 +29,7 @@ pub enum SshError {
         actual: String,
     },
     #[error("sftp error: {0}")]
-    Sftp(String),
+    Sftp(sftp::SftpFailure),
     #[error("io error: {0}")]
     Io(#[from] std::io::Error),
     #[error("vault error: {0}")]
@@ -39,10 +41,13 @@ pub enum SshError {
 }
 
 pub use auth::{
-    expand_tilde, generate_keypair, import_key_pem, load_ssh_key,
-    public_key_fingerprint_sha256, GeneratedKey, HostKeyPromptInfo, HostKeyVerdict,
+    KeyImportError, KeySpec, KeyStorage, change_key_passphrase, expand_tilde,
+    export_private_key, generate_key, generate_keypair, import_key_pem, import_key_pem_as,
+    load_ssh_key, public_key_fingerprint_sha256, GeneratedKey, HostKeyPromptInfo, HostKeyVerdict,
 };
-pub use discover::scan_subnet_ssh;
+pub use deploy::{DeployOutcome, deploy_public_key};
+pub use discover::{discover_lan, lan_prefixes, scan_subnet_ssh, LanHost, LanNet};
+pub use tokio_util::sync::CancellationToken;
 pub use forward::{spawn_port_forward, ForwardHandle, ForwardStats};
 pub use remote_import::{
     connect_and_discover, discover, DirEntry, DiscoverOptions, DiscoveredConfig, DiscoveredKey,
@@ -52,6 +57,6 @@ pub use session::{
     connect_and_run_pty, exec_once, PasswordPromptInfo, SshAuthMethod, SshCommand, SshConnectSpec,
     SshEvent,
 };
-pub use sftp::{SftpClient, SftpEntry, TransferDirection, TransferProgress, TransferStatus};
+pub use sftp::{SftpClient, SftpEntry, TransferDirection, TransferStatus};
 pub use sync::{pull_remote_vault, push_remote_vault, sync_vault_over_ssh, SyncOutcome};
 pub use zellij::{exec_capture, EventsEnd, ExecCapture, ZellijNotice};

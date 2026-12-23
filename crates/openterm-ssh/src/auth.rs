@@ -223,31 +223,223 @@ pub(crate) fn key_kind(algorithm: &Algorithm) -> KeyKind {
     }
 }
 
-/// Parses an OpenSSH/PEM private key into a vault [`SshKeyRecord`].
+/// Why a private key could not be imported or unlocked.
+#[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
+pub enum KeyImportError {
+    /// The key is encrypted and no passphrase was given.
+    #[error("this key is protected by a passphrase")]
+    PassphraseNeeded,
+    /// A passphrase was given and it does not open the key.
+    #[error("that passphrase does not open the key")]
+    WrongPassphrase,
+    /// The text is not a key OpenTerm can use. The text says why in plain words.
+    #[error("{0}")]
+    Unsupported(String),
+}
+
+/// How an imported key that has a passphrase is kept in the vault.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum KeyStorage {
+    /// Store the key without its passphrase. The vault itself is encrypted.
+    Decrypted,
+    /// Store the key as given, together with its passphrase.
+    KeepPassphrase,
+}
+
+/// What a freshly generated key is made of.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum KeySpec {
+    /// Ed25519: small, fast, the usual choice.
+    Ed25519,
+    /// ECDSA on the NIST P-256 curve.
+    EcdsaP256,
+    /// ECDSA on the NIST P-384 curve.
+    EcdsaP384,
+    /// RSA with a 3072 bit modulus.
+    Rsa3072,
+    /// RSA with a 4096 bit modulus.
+    Rsa4096,
+}
+
+impl KeySpec {
+    /// Every choice, in the order a picker shows them.
+    pub const ALL: [Self; 5] = [Self::Ed25519, Self::EcdsaP256, Self::EcdsaP384, Self::Rsa3072, Self::Rsa4096];
+
+    /// The vault's name for the key type.
+    pub fn kind(self) -> KeyKind {
+        match self {
+            Self::Ed25519 => KeyKind::Ed25519,
+            Self::EcdsaP256 => KeyKind::EcdsaP256,
+            Self::EcdsaP384 => KeyKind::EcdsaP384,
+            Self::Rsa3072 | Self::Rsa4096 => KeyKind::Rsa,
+        }
+    }
+
+    /// A name for a picker, such as `RSA 3072`.
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Ed25519 => "Ed25519",
+            Self::EcdsaP256 => "ECDSA P-256",
+            Self::EcdsaP384 => "ECDSA P-384",
+            Self::Rsa3072 => "RSA 3072",
+            Self::Rsa4096 => "RSA 4096",
+        }
+    }
+
+    fn from_kind(kind: KeyKind) -> Self {
+        match kind {
+            KeyKind::Ed25519 | KeyKind::Unknown | KeyKind::Mldsa44Ed25519 => Self::Ed25519,
+            KeyKind::EcdsaP256 => Self::EcdsaP256,
+            KeyKind::EcdsaP384 => Self::EcdsaP384,
+            KeyKind::Rsa => Self::Rsa4096,
+        }
+    }
+}
+
+/// Whether `text` is an encrypted private key in any supported format.
+fn is_encrypted_key(text: &str) -> bool {
+    if text.contains("ENCRYPTED PRIVATE KEY") || text.contains("ENCRYPTED") && text.contains("Proc-Type") {
+        return true;
+    }
+    if text.trim_start().starts_with("PuTTY-User-Key-File-") {
+        return text
+            .lines()
+            .find_map(|l| l.strip_prefix("Encryption:"))
+            .is_some_and(|v| !v.trim().eq_ignore_ascii_case("none"));
+    }
+    PrivateKey::from_openssh(text.trim()).is_ok_and(|k| k.is_encrypted())
+}
+
+fn decode_private_key(text: &str, passphrase: Option<&str>) -> Result<PrivateKey, KeyImportError> {
+    let passphrase = passphrase.filter(|p| !p.is_empty());
+    let encrypted = is_encrypted_key(text);
+    if encrypted && passphrase.is_none() {
+        return Err(KeyImportError::PassphraseNeeded);
+    }
+    decode_secret_key(text.trim(), passphrase).map_err(|e| match &e {
+        russh::keys::Error::KeyIsEncrypted => KeyImportError::PassphraseNeeded,
+        russh::keys::Error::UnsupportedKeyType { key_type_string, .. } => {
+            KeyImportError::Unsupported(format!("{key_type_string} keys are not supported"))
+        }
+        russh::keys::Error::UnknownAlgorithm(_) => KeyImportError::Unsupported("this key uses an unknown algorithm".into()),
+        _ if encrypted => KeyImportError::WrongPassphrase,
+        russh::keys::Error::CouldNotReadKey => KeyImportError::Unsupported(
+            "this is not a private key in OpenSSH, PEM, PKCS#8 or PuTTY format".into(),
+        ),
+        other => KeyImportError::Unsupported(other.to_string()),
+    })
+}
+
+/// Parses a private key (OpenSSH, PEM, PKCS#8 or PuTTY `.ppk`) into a vault [`SshKeyRecord`] that
+/// keeps the passphrase next to the key. See [`import_key_pem_as`] to drop it.
 pub fn import_key_pem(
     label: impl Into<String>,
     pem: &str,
     passphrase: Option<&str>,
-) -> Result<SshKeyRecord, SshError> {
-    let key = decode_secret_key(pem, passphrase)
-        .map_err(|e| SshError::Ssh(format!("invalid SSH private key: {e}")))?;
+) -> Result<SshKeyRecord, KeyImportError> {
+    import_key_pem_as(label, pem, passphrase, KeyStorage::KeepPassphrase)
+}
+
+/// Like [`import_key_pem`], with the choice of how a protected key is stored. An encrypted key
+/// reports [`KeyImportError::PassphraseNeeded`] or [`KeyImportError::WrongPassphrase`] so a
+/// caller can ask for the passphrase and try again.
+pub fn import_key_pem_as(
+    label: impl Into<String>,
+    pem: &str,
+    passphrase: Option<&str>,
+    storage: KeyStorage,
+) -> Result<SshKeyRecord, KeyImportError> {
+    let key = decode_private_key(pem, passphrase)?;
+    let passphrase = passphrase.filter(|p| !p.is_empty());
+    let protected = is_encrypted_key(pem);
+    let (private_key_pem, kept_passphrase) = match (protected, storage) {
+        (true, KeyStorage::Decrypted) => (private_text(&key, None)?, None),
+        (true, KeyStorage::KeepPassphrase) => (pem.to_owned(), passphrase.map(str::to_owned)),
+        (false, _) => (pem.to_owned(), None),
+    };
+    Ok(record_for(label.into(), &key, private_key_pem, kept_passphrase))
+}
+
+fn record_for(label: String, key: &PrivateKey, private_key_pem: String, passphrase: Option<String>) -> SshKeyRecord {
     let public_key = key.public_key();
-    let kind = key_kind(&key.algorithm());
-    let fingerprint_sha256 = public_key.fingerprint(HashAlg::Sha256).to_string();
-    let public_key_openssh = public_key
-        .to_openssh()
-        .map_err(|e| SshError::Ssh(e.to_string()))?;
-    Ok(SshKeyRecord {
+    SshKeyRecord {
         id: Uuid::new_v4(),
-        label: label.into(),
-        kind,
-        fingerprint_sha256,
-        public_key_openssh,
-        private_key_pem: Some(pem.to_owned()),
-        passphrase: passphrase.map(str::to_owned),
+        label,
+        kind: key_kind(&key.algorithm()),
+        fingerprint_sha256: public_key.fingerprint(HashAlg::Sha256).to_string(),
+        public_key_openssh: public_key.to_openssh().unwrap_or_default(),
+        private_key_pem: Some(private_key_pem),
+        passphrase,
         certificate_openssh: None,
         source_path: None,
         updated_at: Utc::now(),
+    }
+}
+
+struct SysRng;
+
+impl ssh_key::rand_core::TryRng for SysRng {
+    type Error = std::io::Error;
+    fn try_next_u32(&mut self) -> Result<u32, Self::Error> {
+        let mut b = [0u8; 4];
+        getrandom::getrandom(&mut b).map_err(|e| std::io::Error::other(e.to_string()))?;
+        Ok(u32::from_le_bytes(b))
+    }
+    fn try_next_u64(&mut self) -> Result<u64, Self::Error> {
+        let mut b = [0u8; 8];
+        getrandom::getrandom(&mut b).map_err(|e| std::io::Error::other(e.to_string()))?;
+        Ok(u64::from_le_bytes(b))
+    }
+    fn try_fill_bytes(&mut self, dest: &mut [u8]) -> Result<(), Self::Error> {
+        getrandom::getrandom(dest).map_err(|e| std::io::Error::other(e.to_string()))
+    }
+}
+impl ssh_key::rand_core::TryCryptoRng for SysRng {}
+
+/// The OpenSSH text of `key`, encrypted with `passphrase` when one is given.
+fn private_text(key: &PrivateKey, passphrase: Option<&str>) -> Result<String, KeyImportError> {
+    let unsupported = |e: ssh_key::Error| KeyImportError::Unsupported(e.to_string());
+    let key = match passphrase.filter(|p| !p.is_empty()) {
+        Some(pass) => key.encrypt(&mut SysRng, pass).map_err(unsupported)?,
+        None => key.clone(),
+    };
+    Ok(key.to_openssh(ssh_key::LineEnding::LF).map_err(unsupported)?.to_string())
+}
+
+/// Opens the key stored in `record`, with `current` or else the passphrase the record keeps.
+fn unlock(record: &SshKeyRecord, current: Option<&str>) -> Result<PrivateKey, KeyImportError> {
+    let Some(text) = record.private_key_pem.as_deref() else {
+        return Err(KeyImportError::Unsupported("this entry has no private key".into()));
+    };
+    decode_private_key(text, current.or(record.passphrase.as_deref()))
+}
+
+/// The private key of `record` as OpenSSH text, encrypted with `new_passphrase` or, when that is
+/// `None`, unencrypted. `current` opens a key whose passphrase the record does not keep. The
+/// record is not changed.
+pub fn export_private_key(
+    record: &SshKeyRecord,
+    current: Option<&str>,
+    new_passphrase: Option<&str>,
+) -> Result<String, KeyImportError> {
+    private_text(&unlock(record, current)?, new_passphrase)
+}
+
+/// Re-protects the key of `record`: with `new_passphrase` it is stored encrypted and the vault
+/// keeps the passphrase; with `None` it is stored unencrypted. `current` opens a key whose
+/// passphrase the record does not keep. Returns the updated record.
+pub fn change_key_passphrase(
+    record: &SshKeyRecord,
+    current: Option<&str>,
+    new_passphrase: Option<&str>,
+) -> Result<SshKeyRecord, KeyImportError> {
+    let key = unlock(record, current)?;
+    let new_passphrase = new_passphrase.filter(|p| !p.is_empty());
+    Ok(SshKeyRecord {
+        private_key_pem: Some(private_text(&key, new_passphrase)?),
+        passphrase: new_passphrase.map(str::to_owned),
+        updated_at: Utc::now(),
+        ..record.clone()
     })
 }
 
@@ -255,74 +447,34 @@ pub struct GeneratedKey {
     pub record: SshKeyRecord,
 }
 
-/// Generates a new OpenSSH keypair (`Ed25519`, `ECDSA P-256`, `ECDSA P-384`, or `RSA`).
+/// Generates a new OpenSSH keypair (`Ed25519`, `ECDSA P-256`, `ECDSA P-384`, or `RSA`) without a
+/// comment. RSA keys have 4096 bits; see [`generate_key`] for the other choices.
 pub fn generate_keypair(label: impl Into<String>, kind: KeyKind) -> Result<GeneratedKey, SshError> {
+    generate_key(label, "", KeySpec::from_kind(kind))
+}
+
+/// Generates a new unencrypted OpenSSH keypair. `comment` ends up in the public key line, where
+/// `ssh-keygen -C` puts it. RSA 4096 takes several seconds on a phone.
+pub fn generate_key(label: impl Into<String>, comment: &str, spec: KeySpec) -> Result<GeneratedKey, SshError> {
     let label = label.into();
-    struct SysRng;
-    impl ssh_key::rand_core::TryRng for SysRng {
-        type Error = std::io::Error;
-        fn try_next_u32(&mut self) -> Result<u32, Self::Error> {
-            let mut b = [0u8; 4];
-            getrandom::getrandom(&mut b).map_err(|e| std::io::Error::other(e.to_string()))?;
-            Ok(u32::from_le_bytes(b))
-        }
-        fn try_next_u64(&mut self) -> Result<u64, Self::Error> {
-            let mut b = [0u8; 8];
-            getrandom::getrandom(&mut b).map_err(|e| std::io::Error::other(e.to_string()))?;
-            Ok(u64::from_le_bytes(b))
-        }
-        fn try_fill_bytes(&mut self, dest: &mut [u8]) -> Result<(), Self::Error> {
-            getrandom::getrandom(dest).map_err(|e| std::io::Error::other(e.to_string()))
-        }
-    }
-    impl ssh_key::rand_core::TryCryptoRng for SysRng {}
     let mut rng = ssh_key::rand_core::UnwrapErr(SysRng);
-    let private_key = match kind {
-        KeyKind::Ed25519 | KeyKind::Unknown | KeyKind::Mldsa44Ed25519 => {
-            PrivateKey::random(&mut rng, Algorithm::Ed25519)
-                .map_err(|e| SshError::Ssh(e.to_string()))?
+    let ssh_err = |e: ssh_key::Error| SshError::Ssh(e.to_string());
+    let mut private_key = match spec {
+        KeySpec::Ed25519 => PrivateKey::random(&mut rng, Algorithm::Ed25519).map_err(ssh_err)?,
+        KeySpec::EcdsaP256 => PrivateKey::random(&mut rng, Algorithm::Ecdsa { curve: ssh_key::EcdsaCurve::NistP256 }).map_err(ssh_err)?,
+        KeySpec::EcdsaP384 => PrivateKey::random(&mut rng, Algorithm::Ecdsa { curve: ssh_key::EcdsaCurve::NistP384 }).map_err(ssh_err)?,
+        KeySpec::Rsa3072 | KeySpec::Rsa4096 => {
+            let bits = if spec == KeySpec::Rsa3072 { 3072 } else { 4096 };
+            let pair = ssh_key::private::RsaKeypair::random(&mut rng, bits).map_err(ssh_err)?;
+            PrivateKey::new(ssh_key::private::KeypairData::from(pair), "").map_err(ssh_err)?
         }
-        KeyKind::EcdsaP256 => PrivateKey::random(
-            &mut rng,
-            Algorithm::Ecdsa {
-                curve: ssh_key::EcdsaCurve::NistP256,
-            },
-        )
-        .map_err(|e| SshError::Ssh(e.to_string()))?,
-        KeyKind::EcdsaP384 => PrivateKey::random(
-            &mut rng,
-            Algorithm::Ecdsa {
-                curve: ssh_key::EcdsaCurve::NistP384,
-            },
-        )
-        .map_err(|e| SshError::Ssh(e.to_string()))?,
-        KeyKind::Rsa => PrivateKey::random(&mut rng, Algorithm::Rsa { hash: None })
-            .map_err(|e| SshError::Ssh(e.to_string()))?,
     };
-    let public_key = private_key.public_key();
-    let fingerprint = public_key.fingerprint(HashAlg::Sha256).to_string();
-    let public_openssh = public_key
-        .to_openssh()
-        .map_err(|e| SshError::Ssh(e.to_string()))?;
+    private_key.set_comment(comment);
     let private_pem = private_key
         .to_openssh(ssh_key::LineEnding::LF)
-        .map_err(|e| SshError::Ssh(e.to_string()))?
+        .map_err(ssh_err)?
         .to_string();
-    Ok(GeneratedKey {
-        record: SshKeyRecord {
-            id: Uuid::new_v4(),
-            label,
-            kind: match kind {
-                KeyKind::Mldsa44Ed25519 => KeyKind::Ed25519,
-                other => other,
-            },
-            fingerprint_sha256: fingerprint,
-            public_key_openssh: public_openssh,
-            private_key_pem: Some(private_pem),
-            passphrase: None,
-            certificate_openssh: None,
-            source_path: None,
-            updated_at: Utc::now(),
-        },
-    })
+    let mut record = record_for(label, &private_key, private_pem, None);
+    record.kind = spec.kind();
+    Ok(GeneratedKey { record })
 }

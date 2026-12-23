@@ -78,6 +78,7 @@ impl State {
             | Page::LoginEditor(_)
             | Page::SnippetEditor
             | Page::ForwardEditor => self.library_page_dirty(page),
+            Page::FilePreview => self.preview_dirty(),
             _ => false,
         };
         if dirty {
@@ -121,7 +122,9 @@ impl State {
                 self.active_session = None;
             }
         } else if self.main_tab != MainTab::Vault {
-            self.main_tab = MainTab::Vault;
+            if self.main_tab != MainTab::Sftp || !self.files_back() {
+                self.main_tab = MainTab::Vault;
+            }
         } else {
             self.vault_section = VaultSection::Hosts;
         }

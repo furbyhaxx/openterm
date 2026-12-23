@@ -1,18 +1,20 @@
 use chrono::Utc;
 use openterm_core::{AppearanceMode, Group, Host, HostOsIcon, ZellijPolicy};
-use openterm_ssh::{SftpEntry, TransferDirection, TransferProgress, TransferStatus};
 use openterm_zellij::{ZellijInputMode, ZellijPane, ZellijSession, ZellijTab};
 use uuid::Uuid;
 
 use super::overlays::Prompt;
+use super::sftp_demo;
 use super::terminal_demo;
-use super::types::{ConnectionStatus, MainTab, SftpTab, TerminalSession, VaultSection};
+use super::types::{ConnectionStatus, MainTab, TerminalSession, VaultSection};
 use super::{State, VaultGate};
 
 mod library_demo;
 
 /// Screens for `--scene <name>`: sample data plus the view that is open. They follow `--theme`.
-pub const SCENES: &[(&str, fn(&mut State))] = &[
+type Scene = (&'static str, fn(&mut State));
+
+pub const SCENES: &[Scene] = &[
     ("vault", sample),
     ("empty", |s| {
         s.demo_scene = true;
@@ -32,6 +34,66 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
     ("terminal-tools", terminal_demo::tools),
     ("connections", |s| tab(s, MainTab::Connections)),
     ("sftp", |s| tab(s, MainTab::Sftp)),
+    ("files-hosts", |s| {
+        tab(s, MainTab::Sftp);
+        s.sftp_tabs.clear();
+    }),
+    ("files-uploading", |s| {
+        tab(s, MainTab::Sftp);
+        sftp_demo::uploading(s);
+    }),
+    ("files-selecting", |s| {
+        tab(s, MainTab::Sftp);
+        sftp_demo::selecting(s);
+    }),
+    ("files-pasting", |s| {
+        tab(s, MainTab::Sftp);
+        sftp_demo::pasting(s);
+    }),
+    ("files-loading", |s| {
+        tab(s, MainTab::Sftp);
+        sftp_demo::loading(s);
+    }),
+    ("files-empty", |s| {
+        tab(s, MainTab::Sftp);
+        sftp_demo::empty(s);
+    }),
+    ("files-denied", |s| {
+        tab(s, MainTab::Sftp);
+        sftp_demo::denied(s);
+    }),
+    ("files-lost", |s| {
+        tab(s, MainTab::Sftp);
+        sftp_demo::lost(s);
+    }),
+    ("files-menu", |s| {
+        tab(s, MainTab::Sftp);
+        sftp_demo::entry_menu(s);
+    }),
+    ("files-folder-menu", |s| {
+        tab(s, MainTab::Sftp);
+        sftp_demo::folder_menu(s);
+    }),
+    ("files-delete", |s| {
+        tab(s, MainTab::Sftp);
+        sftp_demo::delete_question(s);
+    }),
+    ("files-conflict", |s| {
+        tab(s, MainTab::Sftp);
+        sftp_demo::upload_conflict(s);
+    }),
+    ("files-preview", |s| {
+        tab(s, MainTab::Sftp);
+        sftp_demo::preview_text(s);
+    }),
+    ("files-binary", |s| {
+        tab(s, MainTab::Sftp);
+        sftp_demo::preview_binary(s);
+    }),
+    ("transfers", |s| {
+        tab(s, MainTab::Sftp);
+        sftp_demo::transfers_page(s);
+    }),
     ("settings", |s| tab(s, MainTab::Settings)),
     ("keychain", |s| section(s, VaultSection::Keychain)),
     ("keychain-empty", library_demo::keychain_empty),
@@ -285,71 +347,7 @@ up 4 days, 11 hours, 23 minutes\r\n\
     }
     state.sessions.push(sess);
 
-    state.sftp_tabs.push(SftpTab {
-        id: Uuid::new_v4(),
-        host_id: h2_id,
-        title: "stor01".into(),
-        current_path: "/mnt/pool1/data".into(),
-        entries: vec![
-            SftpEntry {
-                name: "backups".into(),
-                path: "/mnt/pool1/data/backups".into(),
-                is_dir: true,
-                is_symlink: false,
-                size: 4096,
-                permissions: 0o755,
-                modified: Some(Utc::now()),
-            },
-            SftpEntry {
-                name: "openterm".into(),
-                path: "/mnt/pool1/data/openterm".into(),
-                is_dir: true,
-                is_symlink: false,
-                size: 4096,
-                permissions: 0o755,
-                modified: Some(Utc::now()),
-            },
-            SftpEntry {
-                name: "vault.openterm.enc".into(),
-                path: "/mnt/pool1/data/vault.openterm.enc".into(),
-                is_dir: false,
-                is_symlink: false,
-                size: 4820,
-                permissions: 0o600,
-                modified: Some(Utc::now()),
-            },
-            SftpEntry {
-                name: "nginx.conf".into(),
-                path: "/mnt/pool1/data/nginx.conf".into(),
-                is_dir: false,
-                is_symlink: false,
-                size: 1924,
-                permissions: 0o644,
-                modified: Some(Utc::now()),
-            },
-        ],
-        loading: false,
-        error: None,
-        preview_path: None,
-        preview_text: String::new(),
-        preview_truncated: false,
-        editing: false,
-        filter: String::new(),
-        new_dir_open: false,
-        new_dir_name: String::new(),
-        rename_target: None,
-    });
-    state.transfers.push(TransferProgress {
-        id: Uuid::new_v4(),
-        direction: TransferDirection::Upload,
-        host_label: "stor01".into(),
-        file_name: "vault.openterm.enc".into(),
-        local_path: "vault.openterm.enc".into(),
-        remote_path: "/mnt/pool1/data/vault.openterm.enc".into(),
-        bytes_done: 4820,
-        total_bytes: 4820,
-        status: TransferStatus::Done,
-    });
+    sftp_demo::add_files(state, h2_id, "stor01");
 }
 
 fn demo_pane(id: &str, tab_id: u64, title: &str, command: &str, focused: bool, floating: bool) -> ZellijPane {
