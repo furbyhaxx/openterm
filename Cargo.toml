@@ -49,7 +49,7 @@ openterm-core.workspace = true
 openterm-zellij.workspace = true
 openterm-term.workspace = true
 openterm-ssh.workspace = true
-hobel = { git = "https://git.viitrium.io/nukular/hobel.git", rev = "b303fb00bda96b6d9b5d9e706bab6894236d3969" }
+hobel = { git = "https://git.viitrium.io/nukular/hobel.git", rev = "b303fb00bda96b6d9b5d9e706bab6894236d3969", features = ["native-file-dialog"] }
 hobel-kit = { git = "https://git.viitrium.io/nukular/hobel.git", rev = "b303fb00bda96b6d9b5d9e706bab6894236d3969" }
 hobel-icons = { git = "https://git.viitrium.io/nukular/hobel.git", rev = "b303fb00bda96b6d9b5d9e706bab6894236d3969" }
 serde.workspace = true

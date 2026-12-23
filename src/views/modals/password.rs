@@ -8,7 +8,7 @@ use super::frame::{card, scrim};
 use crate::state::ssh_actions::PASSWORD_FIELD_KEY;
 use crate::state::{PendingPasswordPrompt, State};
 use crate::theme::Ui;
-use crate::views::ui::{button, callout, form_field, icon_el, mono, switch_row, ts, BadgeTone, Tone};
+use crate::views::ui::{button, enabled, callout, form_field, icon_el, mono, switch_row, ts, BadgeTone, Tone};
 
 pub fn password_modal(s: &State, pw: &PendingPasswordPrompt, ui: &Ui) -> El {
     let retry = pw.info.attempt > 1;
@@ -88,7 +88,7 @@ pub fn password_modal(s: &State, pw: &PendingPasswordPrompt, ui: &Ui) -> El {
                         .on_press(|st: &mut State| st.resolve_password_prompt(false)),
                 )
                 .child(
-                    button("password-prompt-submit", "Sign in", Tone::Primary, ui)
+                    enabled(button("password-prompt-submit", "Sign in", Tone::Primary, ui), !s.edits.password_prompt.text.is_empty())
                         .grow(2.0)
                         .on_press(|st: &mut State| st.resolve_password_prompt(true)),
                 ),

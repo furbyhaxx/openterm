@@ -1,15 +1,14 @@
-use hobel::El;
+use hobel::{text, El, TextEdit};
 use hobel_icons as icons;
 
-use crate::state::library_ui::{key_kind_note, KeyMode};
+use crate::state::library_ui::{key_kind_note, KeyEditor, KeyMode};
 use crate::state::State;
 use crate::theme::Ui;
 use crate::views::library_parts::mono_area;
 use crate::views::ui::{
-    button, callout, card, choice_row, enabled, form_field, group, icon_text_button, page, page_header,
-    pick_field, ts, BadgeTone, Tone,
+    button, callout, card, choice_row, enabled, form_field, group, icon_button, icon_text_button, list_row,
+    page, page_header, pick_field, ts, BadgeTone, Tone,
 };
-use hobel::text;
 
 pub fn key_editor_page(s: &State, ui: &Ui) -> El {
     let ed = &s.library.keys.editor;
@@ -70,8 +69,10 @@ pub fn key_editor_page(s: &State, ui: &Ui) -> El {
             ui,
         ));
     } else {
-        fields = fields
-            .child(mono_area(
+        let source = if ed.holds_whole_key() {
+            loaded_key(ed, ui)
+        } else {
+            mono_area(
                 "key-pem",
                 "Private key",
                 "-----BEGIN OPENSSH PRIVATE KEY-----",
@@ -79,7 +80,10 @@ pub fn key_editor_page(s: &State, ui: &Ui) -> El {
                 6,
                 ui,
                 |s| &mut s.library.keys.editor.pem,
-            ))
+            )
+        };
+        fields = fields
+            .child(source)
             .child(
                 hobel::row()
                     .w_full()
@@ -101,10 +105,30 @@ pub fn key_editor_page(s: &State, ui: &Ui) -> El {
                     .secret(|s| &mut s.library.keys.editor.passphrase)
                     .help("This key is protected. OpenTerm keeps the passphrase in your encrypted vault so it can sign in for you.")
                     .error(ed.passphrase_error.clone())
+                    .input(|i| i.on_submit(|s: &mut State, _| s.save_key_editor()))
                     .build(),
             );
         }
         body.push(fields);
     }
     page("key-editor", header, body, ui)
+}
+
+/// A complete key that was picked or pasted: what it is, without showing the secret.
+fn loaded_key(ed: &KeyEditor, ui: &Ui) -> El {
+    let what = if ed.asks_passphrase() { "Protected with a passphrase" } else { "Has no passphrase" };
+    group(
+        [list_row("key-loaded", "Private key ready", ui)
+            .icon(&icons::KEY)
+            .detail(what)
+            .trailing(
+                icon_button("key-clear", &icons::X, "Remove this key", ui).on_press(|s: &mut State| {
+                    s.library.keys.editor.pem = TextEdit::default();
+                    s.library.keys.editor.passphrase = TextEdit::default();
+                }),
+            )
+            .build_static()],
+        ui,
+    )
+    .fill(ui.surface_elevated)
 }

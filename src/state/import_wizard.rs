@@ -239,6 +239,8 @@ pub fn friendly_error(err: &SshError, host: &str, port: u16) -> String {
         SshError::HostKeyRejected { .. } | SshError::HostKeyChanged { .. } => {
             "The server's host key was not trusted, so OpenTerm did not connect.".into()
         }
+        SshError::SignInCancelled => "You cancelled the sign-in.".into(),
+        SshError::Closed => format!("{host} closed the connection."),
         SshError::Sftp(msg) => format!(
             "The server did not open an SFTP session ({msg}). OpenTerm reads files over SFTP, so SFTP must be enabled for this account."
         ),

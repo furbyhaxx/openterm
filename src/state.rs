@@ -79,6 +79,8 @@ pub struct State {
     pub active_sftp_tab: usize,
     pub files: Files,
     pub transfers: Vec<TransferProgress>,
+    /// Finished transfers not yet reported; they are named together when the queue is empty.
+    pub transfers_unsaid: Vec<(openterm_ssh::TransferDirection, String)>,
     pub active_forwards: Vec<ActiveForward>,
     pub host_key_prompt: Option<PendingHostKeyPrompt>,
     /// Questions that wait for the prompt on screen.
@@ -128,6 +130,7 @@ impl Default for State {
             active_sftp_tab: 0,
             files: Files::default(),
             transfers: Vec::new(),
+            transfers_unsaid: Vec::new(),
             active_forwards: Vec::new(),
             host_key_prompt: None,
             questions: std::collections::VecDeque::new(),

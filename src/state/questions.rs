@@ -127,7 +127,11 @@ impl State {
     }
 
     /// Sends the typed password (`Some`) or a cancel (`None`) back to the waiting connection.
+    /// An empty field sends nothing.
     pub fn resolve_password_prompt(&mut self, submit: bool) {
+        if submit && self.edits.password_prompt.text.is_empty() {
+            return;
+        }
         let Some(mut prompt) = self.password_prompt.take() else {
             return;
         };

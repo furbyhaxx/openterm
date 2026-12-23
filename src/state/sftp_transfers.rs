@@ -381,10 +381,7 @@ impl State {
             (TransferStatus::Done, _) if skipped > 0 && final_path.is_none() => {
                 self.notify(format!("{name} was already there, so it was skipped."));
             }
-            (TransferStatus::Done, _) => self.notify_success(match direction {
-                TransferDirection::Upload => format!("Uploaded {name}."),
-                TransferDirection::Download => format!("Saved {name}."),
-            }),
+            (TransferStatus::Done, _) => self.transfers_unsaid.push((direction, name)),
             (_, Some(words)) => self.notify_action(
                 format!("Couldn't {verb} {name}: {words}."),
                 "Retry",
@@ -403,7 +400,25 @@ impl State {
                 self.sftp_reload(tab);
             }
         }
+        self.tell_finished_transfers();
         self.pump_transfers();
+    }
+
+    /// Says once what arrived, when nothing is left to move.
+    fn tell_finished_transfers(&mut self) {
+        if self.transfers.iter().any(TransferProgress::is_active) {
+            return;
+        }
+        let done = std::mem::take(&mut self.transfers_unsaid);
+        let verb = |direction| if direction == TransferDirection::Upload { "Uploaded" } else { "Downloaded" };
+        match done.as_slice() {
+            [] => {}
+            [(direction, name)] => self.notify_success(format!("{} {name}.", verb(*direction))),
+            [(first, _), rest @ ..] if rest.iter().all(|(d, _)| d == first) => {
+                self.notify_success(format!("{} {} items.", verb(*first), done.len()));
+            }
+            _ => self.notify_success(format!("{} transfers finished.", done.len())),
+        }
     }
 
     /// Stops a transfer that waits or runs.
@@ -415,6 +430,7 @@ impl State {
         if t.status == TransferStatus::Queued {
             t.status = TransferStatus::Cancelled;
             t.finished_at = Some(Utc::now());
+            self.tell_finished_transfers();
         }
     }
 

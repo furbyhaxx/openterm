@@ -21,7 +21,7 @@ pub fn phone_terminal_screen(s: &State, cx: &Cx<State>, ui: &Ui) -> El {
     if sess.addon != KeyboardAddonTab::None {
         root = root.child(tools_panel(s, sess, ui, false));
     }
-    if key_bar_shown(cx, ui) {
+    if key_bar_shown(s, cx, ui) {
         root = root.child(extra_key_bar(s, sess, ui));
     }
     root
@@ -32,7 +32,7 @@ pub fn tablet_terminal_screen(s: &State, cx: &Cx<State>, ui: &Ui) -> El {
         return el().w_full().h_full().fill(ui.nav_bg);
     };
     let mut left = col().grow(1.0).min_w(0.0).h_full().min_h(0.0).children(main_column(s, sess, cx, ui));
-    if key_bar_shown(cx, ui) {
+    if key_bar_shown(s, cx, ui) {
         left = left.child(extra_key_bar(s, sess, ui));
     }
     let mut screen = row().key("terminal-screen").w_full().h_full().min_h(0.0).fill(ui.nav_bg).child(left);
@@ -42,9 +42,10 @@ pub fn tablet_terminal_screen(s: &State, cx: &Cx<State>, ui: &Ui) -> El {
     screen
 }
 
-/// The soft keyboard's extra keys belong to touch devices without a hardware keyboard.
-fn key_bar_shown(cx: &Cx<State>, ui: &Ui) -> bool {
-    ui.touch && !cx.has_hardware_keyboard()
+/// The extra keys belong to touch devices. A hardware keyboard has them already, unless the soft
+/// keyboard is up all the same.
+fn key_bar_shown(s: &State, cx: &Cx<State>, ui: &Ui) -> bool {
+    ui.touch && (!cx.has_hardware_keyboard() || (s.soft_keyboard && s.soft_keyboard_seen))
 }
 
 /// Header, search, canvas and Zellij bar: what both layouts share.

@@ -95,7 +95,7 @@ fn host_chooser(s: &State, ui: &Ui) -> El {
                 let id = h.id;
                 list_row(format!("files-host/{id}"), h.label.clone(), ui)
                     .icon(&icons::SERVER)
-                    .mono_detail(format!("{}@{}", h.username, h.hostname))
+                    .mono_detail(s.host_address(h))
                     .chevron()
                     .build()
                     .on_press(move |s: &mut State| s.open_files_at(id, None))

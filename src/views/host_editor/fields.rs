@@ -75,7 +75,7 @@ pub fn sign_in(s: &State, ui: &Ui) -> El {
     ];
     match method {
         SignIn::Auto => body.push(note(
-            "Tries the keys on this device first, then asks for a password when connecting.",
+            "Tries your keys first, then asks for a password.",
             ui,
         )),
         SignIn::Password => {

@@ -245,6 +245,9 @@ impl State {
             let result = job.run();
             handle.update_if(move |s, tx| {
                 s.finish_key_job(result);
+                if s.library.keys.editor.passphrase_error.is_some() {
+                    tx.focus("key-pass", true);
+                }
                 tx.instant();
                 true
             });

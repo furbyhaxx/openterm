@@ -140,7 +140,7 @@ impl State {
             .iter()
             .map(|h| {
                 PickItem::new(h.id.to_string(), h.label.clone())
-                    .detail(format!("{}@{}", h.username, h.hostname))
+                    .detail(self.host_address(h))
                     .icon(&icons::SERVER)
             })
             .collect();

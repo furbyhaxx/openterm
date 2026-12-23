@@ -35,8 +35,8 @@ fn password_dialog_stays_above_the_soft_keyboard_on_phone_and_tablet() {
             "Sign in ({submit:?}) must end above the keyboard top {}",
             screen_h - keyboard
         );
-        app.tap_key("password-prompt-submit");
-        assert_eq!(answer.try_recv().unwrap(), None, "an empty field cancels");
+        app.tap_key("password-prompt-cancel");
+        assert_eq!(answer.try_recv().unwrap(), None);
     }
 }
 

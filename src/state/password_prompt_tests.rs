@@ -75,7 +75,7 @@ fn save_tick_survives_a_wrong_password_and_saves_only_after_sign_in() {
 }
 
 #[test]
-fn cancel_or_empty_answer_tells_the_connection_to_stop() {
+fn cancel_tells_the_connection_to_stop_and_an_empty_field_sends_nothing() {
     let (mut state, id, host_id) = state_with_host_session();
     let mut answer = ask(&mut state, id, 1);
     type_password(&mut state, "typed but cancelled");
@@ -85,7 +85,8 @@ fn cancel_or_empty_answer_tells_the_connection_to_stop() {
 
     let mut answer = ask(&mut state, id, 1);
     state.resolve_password_prompt(true);
-    assert_eq!(answer.try_recv().unwrap(), None, "an empty password is a cancel");
+    assert!(answer.try_recv().is_err() && state.password_prompt.is_some(), "the question stays until it is answered");
+    state.resolve_password_prompt(false);
 
     state.handle_ssh_event(id, SshEvent::Connected { server_addr: "box:22".into() }, &mut Tx::default());
     assert!(!state.session_passwords.contains_key(&host_id));
@@ -102,4 +103,34 @@ fn quick_connect_to_a_known_target_reuses_its_host() {
     state.connect_address("bob@box", &mut Tx::default());
     state.connect_address("alice@box -p 2222", &mut Tx::default());
     assert_eq!(state.vault.hosts.len(), 3, "another user or port is another host");
+}
+
+#[test]
+fn a_host_without_a_chosen_sign_in_tries_keychain_keys_and_one_with_a_password_does_not() {
+    let mut state = State::default();
+    for n in 0..5 {
+        let mut key = openterm_ssh::generate_keypair(&format!("k{n}"), openterm_core::KeyKind::Ed25519).unwrap().record;
+        key.private_key_pem = Some(format!("pem{n}"));
+        key.updated_at = chrono::Utc::now() + chrono::Duration::seconds(n);
+        state.vault.keys.push(key);
+    }
+    let mut used = Host::new("other", "other");
+    used.key_id = Some(state.vault.keys[0].id);
+    state.vault.hosts.push(used);
+    let mut host = Host::new("box", "box");
+
+    let tried: Vec<_> = state
+        .build_connect_spec(&host, 80, 24)
+        .auth
+        .into_iter()
+        .filter_map(|m| match m {
+            SshAuthMethod::KeyPem { pem, .. } => Some(pem),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(tried, ["pem0", "pem4", "pem3"], "the key other hosts use first, then the newest, and not all of them");
+
+    host.password = Some("pw".into());
+    let auth = state.build_connect_spec(&host, 80, 24).auth;
+    assert!(!auth.iter().any(|m| matches!(m, SshAuthMethod::KeyPem { .. })), "a chosen sign-in is not second-guessed");
 }

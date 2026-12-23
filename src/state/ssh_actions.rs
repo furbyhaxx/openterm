@@ -86,7 +86,25 @@ fn closed_text(reason: &str) -> String {
     }
 }
 
+/// How many keychain keys a host without a chosen sign-in tries. Servers hang up after six
+/// failed attempts, and the password question needs room for a few.
+const KEYS_TO_TRY: usize = 3;
+
 impl State {
+    /// The keychain keys to try on a host that names none: those most hosts use first, then the
+    /// newest.
+    fn keys_to_try(&self) -> Vec<SshAuthMethod> {
+        let used = |id: Uuid| self.vault.hosts.iter().filter(|h| h.key_id == Some(id)).count();
+        let mut keys: Vec<_> = self.vault.keys.iter().filter(|k| k.private_key_pem.is_some()).collect();
+        keys.sort_by_key(|k| std::cmp::Reverse((used(k.id), k.updated_at)));
+        keys.into_iter()
+            .take(KEYS_TO_TRY)
+            .filter_map(|k| {
+                Some(SshAuthMethod::KeyPem { pem: k.private_key_pem.clone()?, passphrase: k.passphrase.clone() })
+            })
+            .collect()
+    }
+
     pub fn build_connect_spec(&self, host: &Host, cols: u32, rows: u32) -> SshConnectSpec {
         let mut auth = Vec::new();
         let identity = self.effective_identity(host);
@@ -118,6 +136,9 @@ impl State {
             && !pw.is_empty() {
                 auth.push(SshAuthMethod::Password(pw));
             }
+        if auth.is_empty() {
+            auth.extend(self.keys_to_try());
+        }
         if let Some(pw) = self.session_passwords.get(&host.id) {
             auth.push(SshAuthMethod::Password(pw.clone()));
         }

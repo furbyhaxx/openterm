@@ -219,7 +219,11 @@ pub(crate) async fn open_session(
     };
 
     let mut authenticated = false;
+    let mut keys_tried = 0;
     for method in &spec.auth {
+        if matches!(method, SshAuthMethod::KeyPem { .. } | SshAuthMethod::KeyFile { .. }) {
+            keys_tried += 1;
+        }
         match method {
             SshAuthMethod::KeyPem { pem, passphrase } => {
                 if let Ok(key) = load_ssh_key(pem, passphrase.as_deref(), false)
@@ -257,7 +261,7 @@ pub(crate) async fn open_session(
                 }
             }
             SshAuthMethod::AutoLocalKeys => {
-                for name in ["id_ed25519", "id_ecdsa", "id_rsa"] {
+                for name in ["id_ed25519", "id_ecdsa", "id_rsa"].into_iter().take(MAX_KEYS - keys_tried.min(MAX_KEYS)) {
                     let path = format!("~/.ssh/{name}");
                     if let Ok(key) = load_ssh_key(&path, None, true)
                         && session
@@ -289,6 +293,9 @@ pub(crate) async fn open_session(
 
     Ok(session)
 }
+
+/// Keys tried before the password: servers hang up after six failed attempts by default.
+const MAX_KEYS: usize = 3;
 
 /// How many passwords the user may try before the connection gives up.
 const PASSWORD_ATTEMPTS: u32 = 3;

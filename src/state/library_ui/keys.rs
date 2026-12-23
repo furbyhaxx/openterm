@@ -121,6 +121,13 @@ impl KeyEditor {
         !self.label.text.trim().is_empty() || !self.pem.text.trim().is_empty()
     }
 
+    /// A private key from its first to its last line is in the field.
+    pub fn holds_whole_key(&self) -> bool {
+        let text = self.pem.text.trim();
+        text.starts_with("-----BEGIN ") && text.contains("PRIVATE KEY-----") && text.ends_with("-----") && text.lines().count() > 2
+            || text.starts_with("PuTTY-User-Key-File-") && text.contains("Private-MAC:")
+    }
+
     /// The passphrase field belongs on the page.
     pub fn asks_passphrase(&self) -> bool {
         self.mode == KeyMode::Import && (self.needs_passphrase || key_text_is_protected(&self.pem.text))

@@ -23,13 +23,11 @@ pub fn connections_screen(s: &State, ui: &Ui) -> El {
         0 => None,
         n => Some(format!("{n} open")),
     };
-    let mut actions = Vec::new();
-    if cfg!(target_os = "linux") {
-        actions.push(
-            icon_button("conn-local-shell", &icons::TERMINAL, "Local shell", ui)
-                .on_press_tx(|s: &mut State, tx| s.open_local_shell(tx)),
-        );
-    }
+    let actions = vec![
+        #[cfg(target_os = "linux")]
+        icon_button("conn-local-shell", &icons::TERMINAL, "Local shell", ui)
+            .on_press_tx(|s: &mut State, tx| s.open_local_shell(tx)),
+    ];
     col()
         .key("connections-screen")
         .w_full()

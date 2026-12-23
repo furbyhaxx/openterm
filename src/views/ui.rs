@@ -39,8 +39,9 @@ pub fn pad_edges(el: El, t: f32, r: f32, b: f32, l: f32) -> El {
     el.pt(t).pr(r).pb(b).pl(l)
 }
 
+/// A scrolling column. A field that takes focus stops with its help line above the keyboard.
 pub fn vscroll(el: El) -> El {
-    el.scroll(ScrollSpec::default())
+    el.scroll(ScrollSpec::default()).scroll_margin(44.0)
 }
 
 /// A bare one-line editor for places that draw their own box.
