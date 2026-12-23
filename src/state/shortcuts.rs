@@ -23,6 +23,8 @@ pub enum Command {
     FindInTerminal,
     LargerText,
     SmallerText,
+    #[cfg(target_os = "linux")]
+    LocalShell,
     AddHost,
     ShowVaults,
     ShowFiles,
@@ -61,6 +63,8 @@ static COMMANDS: LazyLock<Vec<CommandInfo>> = LazyLock::new(|| {
         info(Command::FindInTerminal, "Find in terminal", &icons::SEARCH, "ctrl+shift+f"),
         info(Command::LargerText, "Larger terminal text", &icons::ZOOM_IN, "ctrl+=, ctrl+shift+="),
         info(Command::SmallerText, "Smaller terminal text", &icons::ZOOM_OUT, "ctrl+-"),
+        #[cfg(target_os = "linux")]
+        info(Command::LocalShell, "Open a local shell", &icons::TERMINAL, "ctrl+shift+l"),
         info(Command::AddHost, "Add host", &icons::SERVER, "ctrl+shift+n"),
         info(Command::ShowVaults, "Show hosts", &icons::SERVER, "ctrl+shift+h"),
         info(Command::ShowFiles, "Show files", &icons::FOLDER, "ctrl+shift+e"),
@@ -126,6 +130,8 @@ impl State {
             }
             Command::LargerText => self.step_terminal_text(1),
             Command::SmallerText => self.step_terminal_text(-1),
+            #[cfg(target_os = "linux")]
+            Command::LocalShell => self.open_local_shell(tx),
             Command::AddHost => {
                 self.go_to_section(VaultSection::Hosts);
                 self.new_host();
