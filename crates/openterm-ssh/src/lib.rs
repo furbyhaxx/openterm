@@ -58,5 +58,5 @@ pub use session::{
     SshEvent,
 };
 pub use sftp::{SftpClient, SftpEntry, TransferDirection, TransferStatus};
-pub use sync::{pull_remote_vault, push_remote_vault, sync_vault_over_ssh, SyncOutcome};
+pub use sync::{sync_vault_over_ssh, SyncOutcome};
 pub use zellij::{exec_capture, EventsEnd, ExecCapture, ZellijNotice};

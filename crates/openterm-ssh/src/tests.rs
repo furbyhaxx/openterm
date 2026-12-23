@@ -15,6 +15,7 @@ mod sftp_live;
 
 #[cfg(test)]
 mod sshd;
+mod sync_live;
 
 #[cfg(test)]
 mod tests {

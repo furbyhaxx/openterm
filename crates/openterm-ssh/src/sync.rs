@@ -1,7 +1,9 @@
 use chrono::Utc;
 use openterm_core::{decrypt_vault, encrypt_vault, merge_vaults, MergeReport, Vault};
 
-use crate::session::SshConnectSpec;
+use tokio::sync::mpsc;
+
+use crate::session::{SshConnectSpec, SshEvent};
 use crate::sftp::SftpClient;
 use crate::SshError;
 
@@ -21,78 +23,48 @@ async fn resolve_remote_path(sftp: &SftpClient, path: &str) -> Result<String, Ss
     Ok(format!("{}/{}", home.trim_end_matches('/'), path))
 }
 
-pub async fn pull_remote_vault(
-    spec: &SshConnectSpec,
-    remote_path: &str,
-    passphrase: &str,
-) -> Result<Vault, SshError> {
-    let sftp = SftpClient::connect(spec).await?;
-    let resolved = resolve_remote_path(&sftp, remote_path).await?;
-    let bytes = sftp.read_bytes(&resolved).await?;
-    Ok(decrypt_vault(&bytes, passphrase)?)
-}
-
-pub async fn push_remote_vault(
-    spec: &SshConnectSpec,
-    remote_path: &str,
-    vault: &Vault,
-    passphrase: &str,
-) -> Result<String, SshError> {
-    let sftp = SftpClient::connect(spec).await?;
-    let resolved = resolve_remote_path(&sftp, remote_path).await?;
-    if let Some((parent, _)) = resolved.rsplit_once('/')
-        && !parent.is_empty() {
-            let _ = mkdir_p(&sftp, parent).await;
-        }
-    let bundle = encrypt_vault(vault, passphrase)?;
-    let tmp = format!("{resolved}.tmp");
-    let bak = format!("{resolved}.bak");
-    sftp.write_bytes(&tmp, &bundle).await?;
-    let _ = sftp.remove_file(&bak).await;
-    let _ = sftp.rename(&resolved, &bak).await;
-    sftp.rename(&tmp, &resolved).await?;
-    Ok(resolved)
-}
-
+/// Merges `local` with the encrypted vault at `remote_path` and writes the result back. The file
+/// is created when the server has none; any other trouble reading it stops the sync, so a vault
+/// that could not be read is never replaced. The version before this sync stays beside it as
+/// `<file>.bak`. `questions` receives host-key and password questions; without it both are refused.
 pub async fn sync_vault_over_ssh(
     spec: &SshConnectSpec,
     remote_path: &str,
     local: &Vault,
     passphrase: &str,
     include_secrets: bool,
+    questions: Option<&mpsc::Sender<SshEvent>>,
 ) -> Result<SyncOutcome, SshError> {
-    let sftp = SftpClient::connect(spec).await?;
+    let sftp = SftpClient::connect_with_events(spec, questions).await?;
     let resolved = resolve_remote_path(&sftp, remote_path).await?;
-    let (mut merged, report, created_remote) = match sftp.read_bytes(&resolved).await {
-        Ok(bytes) => {
-            let remote = decrypt_vault(&bytes, passphrase)?;
-            let (m, r) = merge_vaults(local, &remote, include_secrets);
-            (m, r, false)
-        }
-        Err(_) => (local.clone(), MergeReport::default(), true),
+    let previous = match sftp.stat(&resolved).await? {
+        Some(_) => Some(sftp.read_bytes(&resolved).await?),
+        None => None,
+    };
+    let (mut merged, report) = match &previous {
+        Some(bytes) => merge_vaults(local, &decrypt_vault(bytes, passphrase)?, include_secrets),
+        None => (local.clone(), MergeReport::default()),
     };
     merged.sync.last_synced_at = Some(Utc::now());
     merged.updated_at = Utc::now();
-
-    if let Some((parent, _)) = resolved.rsplit_once('/')
-        && !parent.is_empty() {
-            let _ = mkdir_p(&sftp, parent).await;
-        }
     let bundle = encrypt_vault(&merged, passphrase)?;
-    let tmp = format!("{resolved}.tmp");
-    let bak = format!("{resolved}.bak");
-    sftp.write_bytes(&tmp, &bundle).await?;
-    if !created_remote {
-        let _ = sftp.remove_file(&bak).await;
-        let _ = sftp.rename(&resolved, &bak).await;
+
+    if let Some(bytes) = &previous {
+        sftp.write_bytes(&format!("{resolved}.bak"), bytes).await?;
+    } else if let Some((parent, _)) = resolved.rsplit_once('/')
+        && !parent.is_empty()
+    {
+        mkdir_p(&sftp, parent).await?;
     }
-    sftp.rename(&tmp, &resolved).await?;
+    let tmp = format!("{resolved}.tmp");
+    sftp.write_bytes(&tmp, &bundle).await?;
+    sftp.rename_replace(&tmp, &resolved).await?;
 
     Ok(SyncOutcome {
         merged,
         report,
         remote_path: resolved,
-        created_remote,
+        created_remote: previous.is_none(),
     })
 }
 

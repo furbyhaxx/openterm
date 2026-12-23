@@ -18,14 +18,7 @@ pub fn sync_error_text(err: &SshError, host: &Host) -> String {
                 .into()
         }
         SshError::Core(other) => format!("The synced file is not usable: {other}"),
-        SshError::HostKeyRejected { .. } | SshError::HostKeyChanged { .. } => {
-            "OpenTerm does not trust this server's key yet. Open a terminal to it once and accept the key, then sync again."
-                .into()
-        }
-        SshError::Ssh(msg) if msg.to_ascii_lowercase().contains("unknown server key") => {
-            "OpenTerm does not trust this server's key yet. Open a terminal to it once and accept the key, then sync again."
-                .into()
-        }
+        SshError::Sftp(why) => format!("The file on {} could not be read or written: {why}", host.label),
         other => friendly_error(other, &host.hostname, host.port),
     }
 }
@@ -143,10 +136,23 @@ impl State {
         let include_secrets = self.vault.sync.sync_keys_and_passwords;
         let local_snapshot = self.vault.clone();
         let spec = self.build_connect_spec(&host, 80, 24);
+        let conn = Uuid::new_v4();
+        let questions = self.connection_questions(host.id, conn);
         self.settings_ui.sync.status = SyncStatus::Running(host.label.clone());
         rt.spawn(async move {
-            let res = sync_vault_over_ssh(&spec, &remote_path, &local_snapshot, &passphrase, include_secrets).await;
+            let res = sync_vault_over_ssh(
+                &spec,
+                &remote_path,
+                &local_snapshot,
+                &passphrase,
+                include_secrets,
+                questions.as_ref(),
+            )
+            .await;
             handle.update_if(move |state, _| {
+                if res.is_ok() {
+                    state.accept_submitted_password(conn);
+                }
                 state.sync_finished(&host, res);
                 true
             });
