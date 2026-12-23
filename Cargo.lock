@@ -3815,7 +3815,7 @@ checksum = "c08d65885ee38876c4f86fa503fb49d7b507c2b62552df7c70b2fce627e06381"
 
 [[package]]
 name = "openterm"
-version = "0.1.1"
+version = "0.2.0"
 dependencies = [
  "base64 0.22.1",
  "chrono",
@@ -3841,7 +3841,7 @@ dependencies = [
 
 [[package]]
 name = "openterm-core"
-version = "0.1.1"
+version = "0.2.0"
 dependencies = [
  "base64 0.22.1",
  "chacha20poly1305",
@@ -3859,7 +3859,7 @@ dependencies = [
 
 [[package]]
 name = "openterm-pty"
-version = "0.1.1"
+version = "0.2.0"
 dependencies = [
  "openterm-ssh",
  "rustix 1.1.6",
@@ -3868,7 +3868,7 @@ dependencies = [
 
 [[package]]
 name = "openterm-ssh"
-version = "0.1.1"
+version = "0.2.0"
 dependencies = [
  "base64 0.22.1",
  "chrono",
@@ -3887,12 +3887,11 @@ dependencies = [
  "tokio",
  "tokio-util",
  "uuid",
- "zeroize",
 ]
 
 [[package]]
 name = "openterm-term"
-version = "0.1.1"
+version = "0.2.0"
 dependencies = [
  "alacritty_terminal",
  "base64 0.22.1",
@@ -3907,7 +3906,7 @@ dependencies = [
 
 [[package]]
 name = "openterm-zellij"
-version = "0.1.1"
+version = "0.2.0"
 dependencies = [
  "serde_json",
  "thiserror 2.0.21",
