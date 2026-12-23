@@ -139,7 +139,8 @@ pub enum SshEvent {
     },
     /// Something from the Zellij side of the connection.
     Zellij(ZellijNotice),
-    Error(String),
+    /// The session could not start; [`SshEvent::Closed`] follows.
+    Error(SshError),
     Closed { reason: String, user_initiated: bool },
 }
 
@@ -397,7 +398,7 @@ pub async fn connect_and_run_pty(
         Err(err) => {
             let msg = err.to_string();
             let user_initiated = matches!(err, SshError::SignInCancelled);
-            let _ = event_tx.send(SshEvent::Error(msg.clone())).await;
+            let _ = event_tx.send(SshEvent::Error(err)).await;
             let _ = event_tx.send(SshEvent::Closed { reason: msg, user_initiated }).await;
             return;
         }
@@ -413,7 +414,7 @@ pub async fn connect_and_run_pty(
         Ok(c) => c,
         Err(e) => {
             let msg = e.to_string();
-            let _ = event_tx.send(SshEvent::Error(msg.clone())).await;
+            let _ = event_tx.send(SshEvent::Error(SshError::Ssh(msg.clone()))).await;
             let _ = event_tx.send(SshEvent::Closed { reason: msg, user_initiated: false }).await;
             return;
         }
@@ -433,7 +434,7 @@ pub async fn connect_and_run_pty(
 
     if let Err(e) = channel.request_shell(true).await {
         let msg = e.to_string();
-        let _ = event_tx.send(SshEvent::Error(msg.clone())).await;
+        let _ = event_tx.send(SshEvent::Error(SshError::Ssh(msg.clone()))).await;
         let _ = event_tx.send(SshEvent::Closed { reason: msg, user_initiated: false }).await;
         return;
     }

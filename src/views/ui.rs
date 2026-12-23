@@ -1,7 +1,10 @@
 //! The parts every screen is built from: buttons, rows, groups, fields, bars and empty states.
 //! They take the frame's [`Ui`] and return an `El`; the caller adds the handler.
 
-use hobel::{col, el, Align, icon, row, text, Color, Cursor, El, Icon, ScrollSpec, TextEdit, TextStyle, Tx};
+use hobel::{
+    col, el, icon, row, text, text_input, Align, Color, Cursor, El, Icon, ScrollSpec, TextEdit, TextStyle, Tx,
+};
+use hobel_icons as icons;
 use hobel_kit::{Field, SegmentedControl, Spinner, Switch, TextArea, TextInput};
 
 use crate::state::State;
@@ -62,6 +65,81 @@ pub fn single_input(
         e = e.secure();
     }
     e
+}
+
+/// A search field with a magnifier and, once something is typed, a clear button.
+///
+/// Built from the bare editor, with room to tap above and below it, because the kit's text input
+/// draws its editor and clear button smaller than a finger.
+pub struct SearchField<'a> {
+    key: &'a str,
+    label: &'a str,
+    edit: &'a TextEdit,
+    access: fn(&mut State) -> &mut TextEdit,
+    changed: Option<fn(&mut State)>,
+    submit: Option<fn(&mut State, &mut Tx)>,
+}
+
+impl<'a> SearchField<'a> {
+    /// `label` is what the empty field says and what a screen reader calls it.
+    pub fn new(key: &'a str, label: &'a str, edit: &'a TextEdit, access: fn(&mut State) -> &mut TextEdit) -> Self {
+        Self { key, label, edit, access, changed: None, submit: None }
+    }
+
+    /// Runs after every change of the text, also when it is cleared.
+    pub fn changed(mut self, f: fn(&mut State)) -> Self {
+        self.changed = Some(f);
+        self
+    }
+
+    /// Runs on Enter.
+    pub fn submit(mut self, f: fn(&mut State, &mut Tx)) -> Self {
+        self.submit = Some(f);
+        self
+    }
+
+    pub fn build(self, ui: &Ui) -> El {
+        let Self { key, label, edit, access, changed, submit } = self;
+        let mut input = text_input(edit, ts(15.0, 400.0))
+            .key(key.to_owned())
+            .grow(1.0)
+            .min_w(0.0)
+            .color(ui.text)
+            .label(label.to_owned())
+            .placeholder(label.to_owned(), ui.text_subtle)
+            .single_line()
+            .hit_outset_sides(0.0, 14.0, 0.0, 14.0)
+            .on_edit(access);
+        if let Some(f) = changed {
+            input = input.on_input_change(move |s: &mut State, _| f(s));
+        }
+        if let Some(f) = submit {
+            input = input.on_submit(f);
+        }
+        let clear = (!edit.text.is_empty()).then(|| {
+            icon_button(format!("{key}-clear"), &icons::X, "Clear search", ui).on_press(move |s: &mut State| {
+                *access(s) = TextEdit::default();
+                if let Some(f) = changed {
+                    f(s);
+                }
+            })
+        });
+        row()
+            .key(format!("{key}-field"))
+            .w_full()
+            .h(CONTROL_H)
+            .shrink()
+            .pl(14.0)
+            .pr(4.0)
+            .gap(10.0)
+            .items_center()
+            .radius(12.0)
+            .fill(ui.surface)
+            .border(1.0, ui.border_subtle)
+            .child(icon_el(&icons::SEARCH, 18.0, ui.text_subtle))
+            .child(input)
+            .children(clear)
+    }
 }
 
 /// Hover, press and keyboard-focus looks for anything that can be pressed.

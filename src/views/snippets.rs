@@ -8,8 +8,8 @@ use hobel::{text, El};
 use hobel_icons as icons;
 use openterm_core::{extract_variables, Snippet};
 
-use super::library_parts::{more_button, search_field};
-use super::ui::{badge, button, empty_state, group, icon_button, list_row, section_label, ts, BadgeTone, Tone};
+use super::library_parts::more_button;
+use super::ui::{badge, button, empty_state, group, icon_button, list_row, section_label, ts, BadgeTone, SearchField, Tone};
 use crate::state::library_ui::{first_line, SNIPPET_SEARCH_FROM};
 use crate::state::pages::Page;
 use crate::state::State;
@@ -43,13 +43,7 @@ fn snippets_body(s: &State, ui: &Ui) -> Vec<El> {
     }
     let mut body = Vec::new();
     if all.len() > SNIPPET_SEARCH_FROM {
-        body.push(search_field(
-            "snippet-search",
-            "Search snippets",
-            &s.library.snippets.search,
-            ui,
-            |s| &mut s.library.snippets.search,
-        ));
+        body.push(SearchField::new("snippet-search", "Search snippets", &s.library.snippets.search, |s| &mut s.library.snippets.search).build(ui));
     }
     let query = s.library.snippets.search.text.trim().to_lowercase();
     let shown: Vec<&Snippet> = all.iter().filter(|sn| matches(sn, &query)).collect();

@@ -6,11 +6,12 @@ use hobel::Tx;
 use openterm_core::{parse_quick_connect, Host, PortForwardRule, ZellijPolicy};
 use openterm_ssh::{
     connect_and_run_pty, spawn_port_forward,
-    SshAuthMethod, SshCommand, SshConnectSpec, SshEvent,
+    SshAuthMethod, SshCommand, SshConnectSpec, SshEvent, SshError,
 };
 use tokio::sync::mpsc;
 use uuid::Uuid;
 
+use super::import_wizard::friendly_error;
 use super::types::{ActiveForward, ConnectionStatus, TerminalSession};
 use super::State;
 
@@ -56,6 +57,33 @@ pub fn sync_pixel_cache(sess: &mut TerminalSession) {
     }
     sess.pixel_cache
         .retain(|id, _| sess.term.images.get(*id).is_some());
+}
+
+/// Whether trying again by itself is pointless: somebody has to change something first.
+fn was_refused(err: &SshError) -> bool {
+    match err {
+        SshError::AuthFailed { .. }
+        | SshError::HostKeyRejected { .. }
+        | SshError::HostKeyChanged { .. }
+        | SshError::SignInCancelled => true,
+        SshError::Ssh(msg) => msg.to_ascii_lowercase().contains("unknown server key"),
+        _ => false,
+    }
+}
+
+/// Why a session that was open has ended.
+fn closed_text(reason: &str) -> String {
+    match reason {
+        "exit 0" => "The shell ended normally.".into(),
+        "disconnected" => "The connection was lost.".into(),
+        other => match other.strip_prefix("exit ") {
+            Some(code) => format!("The shell ended with code {code}."),
+            None => {
+                let mut chars = other.chars();
+                chars.next().map_or_else(String::new, |c| c.to_uppercase().chain(chars).collect())
+            }
+        },
+    }
 }
 
 impl State {
@@ -234,9 +262,9 @@ impl State {
             sess.cmd_tx = Some(cmd_tx);
             sess.status = ConnectionStatus::Connecting;
             sess.status_text = if sess.reconnect_attempt > 0 {
-                format!("Reconnecting (attempt {})...", sess.reconnect_attempt)
+                format!("Attempt {} of {MAX_RECONNECT_ATTEMPTS}", sess.reconnect_attempt)
             } else {
-                format!("Connecting to {}:{}...", spec.host, spec.port)
+                format!("Opening the connection to {}:{}", spec.host, spec.port)
             };
             sess.last_spec = Some(spec.clone());
 
@@ -310,8 +338,8 @@ impl State {
             sess.reconnect_attempt += 1;
             let delay = reconnect_backoff_secs(sess.reconnect_attempt);
             sess.status_text = format!(
-                "Network lost — reconnecting in {delay}s ({}/{MAX_RECONNECT_ATTEMPTS})",
-                sess.reconnect_attempt
+                "{} Trying again in {delay} s ({} of {MAX_RECONNECT_ATTEMPTS}).",
+                sess.status_text, sess.reconnect_attempt
             );
             (sess.reconnect_attempt, sess.last_spec.clone())
         };
@@ -374,24 +402,25 @@ impl State {
                 true
             }
             SshEvent::Zellij(notice) => self.handle_zellij_notice(session_id, notice, tx),
-            SshEvent::Error(msg) => {
+            SshEvent::Error(err) => {
                 sess.status = ConnectionStatus::Error;
-                sess.status_text = msg.clone();
-                sess.term
-                    .feed(format!("\r\n\x1b[31m[OpenTerm error: {msg}]\x1b[0m\r\n").as_bytes());
+                sess.status_text = match &sess.last_spec {
+                    Some(spec) => friendly_error(&err, &spec.host, spec.port),
+                    None => format!("The shell could not be started: {err}"),
+                };
+                if was_refused(&err) {
+                    sess.auto_reconnect = false;
+                }
                 true
             }
             SshEvent::Closed {
                 reason,
                 user_initiated,
             } => {
-                let auth_or_key_fail = reason.to_ascii_lowercase().contains("auth")
-                    || reason.to_ascii_lowercase().contains("host key")
-                    || reason.to_ascii_lowercase().contains("reject");
                 if sess.status != ConnectionStatus::Error {
                     sess.status = ConnectionStatus::Closed;
+                    sess.status_text = closed_text(&reason);
                 }
-                sess.status_text = format!("Closed ({reason})");
                 sess.cmd_tx = None;
                 let log_content = std::mem::take(&mut sess.log_buffer);
                 let host_id = sess.host_id;
@@ -400,7 +429,6 @@ impl State {
                 let want_reconnect = !user_initiated
                     && !sess.user_closed
                     && sess.auto_reconnect
-                    && !auth_or_key_fail
                     && reason != "exit 0";
                 if !want_reconnect {
                     sess.reconnect_attempt = 0;
@@ -433,6 +461,7 @@ impl State {
         });
         let spec = self.build_connect_spec(&host, 80, 24);
         let questions = self.connection_questions(host.id, rule_id);
+        let address = (host.hostname, host.port);
         rt.spawn(async move {
             let res = spawn_port_forward(spec, rule, questions.as_ref())
                 .await
@@ -451,7 +480,7 @@ impl State {
                             f.active = true;
                         }
                         Err(e) => {
-                            f.status = e.to_string();
+                            f.status = friendly_error(&e, &address.0, address.1);
                             f.active = false;
                         }
                     }

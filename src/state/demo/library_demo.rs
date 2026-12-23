@@ -184,7 +184,7 @@ pub(super) fn fill(state: &mut State, hosts: [&mut Host; 4]) {
         ActiveForward {
             rule: socks.clone(),
             handle: None,
-            status: "Address already in use (os error 98)".into(),
+            status: "Another program on this device already uses port 1080.".into(),
             active: false,
         },
     ];

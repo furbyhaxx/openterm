@@ -4,9 +4,8 @@ use openterm_core::KnownHostEntry;
 
 use crate::state::State;
 use crate::theme::Ui;
-use crate::views::library_parts::search_field;
 use crate::views::ui::{
-    callout, empty_state, group, icon_button, list_row, mono, page, page_header, ts, BadgeTone,
+    callout, empty_state, group, icon_button, list_row, mono, page, page_header, ts, BadgeTone, SearchField,
 };
 
 /// Lists longer than this get a search field.
@@ -52,13 +51,7 @@ pub fn known_hosts_page(s: &State, ui: &Ui) -> El {
         ui,
     )];
     if all.len() > SEARCH_FROM {
-        body.push(search_field(
-            "known-search",
-            "Search known hosts",
-            &s.library.keys.known_search,
-            ui,
-            |s| &mut s.library.keys.known_search,
-        ));
+        body.push(SearchField::new("known-search", "Search known hosts", &s.library.keys.known_search, |s| &mut s.library.keys.known_search).build(ui));
     }
     if shown.is_empty() {
         body.push(

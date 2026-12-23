@@ -58,7 +58,7 @@ pub(super) fn select_step(w: &ImportWizard, ui: &Ui) -> (El, Option<El>) {
                 s.import_wizard.use_known_hosts = !s.import_wizard.use_known_hosts
             }));
         }
-        body = body.child(section("HOSTS", ui)).child(c);
+        body = body.child(section("Hosts", ui)).child(c);
     }
 
     if !found.keys.is_empty() {
@@ -100,7 +100,7 @@ pub(super) fn select_step(w: &ImportWizard, ui: &Ui) -> (El, Option<El>) {
             }
         }
         body = body
-            .child(section("PRIVATE KEYS (TICK THE ONES TO COPY)", ui))
+            .child(section("Private keys: tick the ones to copy", ui))
             .child(c)
             .child(
                 text("A ticked key is copied into this device's OpenTerm keychain. Leave a key unticked to keep it on the server only.")
@@ -144,7 +144,7 @@ pub(super) fn select_step(w: &ImportWizard, ui: &Ui) -> (El, Option<El>) {
         if let Some(err) = &w.vault_error {
             c = c.child(inline_error(err, ui));
         }
-        body = body.child(section("OPENTERM VAULTS", ui)).child(c);
+        body = body.child(section("OpenTerm vaults", ui)).child(c);
     }
 
     if !found.notes.is_empty() {

@@ -7,9 +7,9 @@ use hobel::{col, text, El};
 use hobel_icons as icons;
 use openterm_core::SessionLog;
 
-use super::library_parts::{more_button, search_field};
+use super::library_parts::more_button;
 use super::ui::{
-    button, callout, chip, empty_state, group, icon_button_colored, list_row, section_label, ts, BadgeTone, Tone,
+    button, callout, chip, empty_state, group, icon_button_colored, list_row, section_label, ts, BadgeTone, SearchField, Tone,
 };
 use crate::state::library_ui::LOG_SEARCH_FROM;
 use crate::state::pages::{Page, SettingsPage};
@@ -96,13 +96,7 @@ fn logs_body(s: &State, ui: &Ui) -> Vec<El> {
             ),
     );
     if logs.len() > LOG_SEARCH_FROM {
-        body.push(search_field(
-            "log-search-list",
-            "Search host or note",
-            &s.library.logs.search,
-            ui,
-            |s| &mut s.library.logs.search,
-        ));
+        body.push(SearchField::new("log-search-list", "Search host or note", &s.library.logs.search, |s| &mut s.library.logs.search).build(ui));
     }
     let query = s.library.logs.search.text.trim().to_lowercase();
     let shown: Vec<&SessionLog> = logs

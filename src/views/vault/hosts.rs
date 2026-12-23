@@ -147,7 +147,7 @@ fn group_bar(s: &State, gid: Uuid, ui: &Ui) -> El {
                 ),
         )
         .child(
-            icon_button(format!("grp-more/{gid}"), &icons::MORE_HORIZONTAL, format!("Options for {path}"), ui)
+            icon_button(format!("grp-more/{gid}"), &icons::MORE_VERTICAL, format!("Options for {path}"), ui)
                 .on_press(move |s: &mut State| s.open_group_menu(gid)),
         )
 }

@@ -245,8 +245,8 @@ pub fn connections(s: &mut State) {
     };
     add("db-primary", ConnectionStatus::Connected, "Connected", 134);
     add("build-runner", ConnectionStatus::Connecting, "Reconnecting (attempt 2)...", 1);
-    add("staging", ConnectionStatus::Error, "Connection refused (os error 111)", 3);
-    add("nas", ConnectionStatus::Closed, "Closed (exit 0)", 60);
+    add("staging", ConnectionStatus::Error, "10.20.1.5:22 refused the connection. Is SSH running on that port?", 3);
+    add("nas", ConnectionStatus::Closed, "The shell ended normally.", 60);
     if let Some(first) = s.sftp_tabs.first() {
         let mut failed = SftpTab::new(first.host_id, "build-runner".into(), "/srv/builds/releases/2026-12".into());
         failed.load = Load::Failed(LoadFailure {

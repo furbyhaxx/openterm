@@ -166,7 +166,7 @@ fn phone_row(s: &State, ui: &Ui, tab: &SftpTab, r: &Row) -> El {
     let (tap, hold, more) = (entry.path.clone(), entry.path.clone(), entry.path.clone());
     if !tab.selecting {
         line = line.trailing(
-            icon_button(format!("file-more/{}", entry.path), &icons::MORE_HORIZONTAL, format!("Actions for {}", entry.name), ui)
+            icon_button(format!("file-more/{}", entry.path), &icons::MORE_VERTICAL, format!("Actions for {}", entry.name), ui)
                 .on_press(move |s: &mut State| s.sftp_entry_actions(tab_id, more.clone())),
         );
     }
@@ -224,7 +224,7 @@ fn table_row(s: &State, ui: &Ui, tab: &SftpTab, r: &Row) -> El {
     line = pressable(line, ui);
     if !tab.selecting {
         line = line.child(
-            icon_button(format!("file-more/{}", entry.path), &icons::MORE_HORIZONTAL, format!("Actions for {}", entry.name), ui)
+            icon_button(format!("file-more/{}", entry.path), &icons::MORE_VERTICAL, format!("Actions for {}", entry.name), ui)
                 .on_press(move |s: &mut State| s.sftp_entry_actions(tab_id, more.clone())),
         );
     } else {

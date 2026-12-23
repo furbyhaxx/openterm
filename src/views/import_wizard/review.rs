@@ -105,7 +105,7 @@ pub(super) fn review_step(s: &State, w: &ImportWizard, ui: &Ui) -> (El, Option<E
         ));
     }
     if any_row {
-        body = body.child(section("WILL BE ADDED", ui)).child(items);
+        body = body.child(section("Will be added", ui)).child(items);
     } else {
         body = body.child(
             card(ui)
@@ -127,7 +127,7 @@ pub(super) fn review_step(s: &State, w: &ImportWizard, ui: &Ui) -> (El, Option<E
             .sync_path
             .clone()
             .unwrap_or_else(|| s.vault.sync.remote_path.clone());
-        body = body.child(section("THIS SERVER", ui)).child(
+        body = body.child(section("This server", ui)).child(
             card(ui)
                 .gap(2.0)
                 .child(check_row(

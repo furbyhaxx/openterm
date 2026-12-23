@@ -10,10 +10,9 @@ use crate::state::library_ui::LogLoad;
 use crate::state::pages::Page;
 use crate::state::State;
 use crate::theme::{Palette, Ui};
-use crate::views::library_parts::search_input;
 use crate::views::ui::{
     button, callout, form_field, icon_button, icon_button_colored, mono, page, page_header, spinner, ts,
-    BadgeTone, Tone, GUTTER, PAGE_MAX_W,
+    BadgeTone, SearchField, Tone, GUTTER, PAGE_MAX_W,
 };
 
 pub fn log_detail_page(s: &State, page_id: Page, ui: &Ui) -> El {
@@ -64,11 +63,9 @@ pub fn log_detail_page(s: &State, page_id: Page, ui: &Ui) -> El {
     );
     if ready && !view.lines.is_empty() {
         top = top.child(
-            search_input("Search this log", &view.search, ui, |s| &mut s.library.logs.view.search)
-                .on_change(|s: &mut State, _| s.library.logs.view.refilter())
-                .build(&ui.k)
-                .key("log-search")
-                .w_full(),
+            SearchField::new("log-search", "Search this log", &view.search, |s| &mut s.library.logs.view.search)
+                .changed(|s| s.library.logs.view.refilter())
+                .build(ui),
         );
         let caption = if view.searching() {
             match view.shown() {

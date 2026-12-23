@@ -26,7 +26,7 @@ pub fn preview_page(s: &State, ui: &Ui) -> El {
         ));
     }
     actions.push(
-        icon_button("preview-more", &icons::MORE_HORIZONTAL, "More actions for this file", ui)
+        icon_button("preview-more", &icons::MORE_VERTICAL, "More actions for this file", ui)
             .on_press(|s: &mut State| s.preview_actions()),
     );
     let detail = p

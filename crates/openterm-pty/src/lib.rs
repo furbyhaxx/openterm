@@ -67,7 +67,7 @@ async fn run(
         Ok(result) => result,
         Err(error) => {
             let reason = error.to_string();
-            let _ = ev_tx.send(SshEvent::Error(reason.clone())).await;
+            let _ = ev_tx.send(SshEvent::Error(error.into())).await;
             (reason, false)
         }
     };

@@ -219,6 +219,7 @@ fn kit<S: 'static>(p: &Palette, cx: &Cx<S>) -> Kit {
     k.c.text_muted = p.text_muted;
     k.c.scrim = p.scrim;
     k.c.border_focus = p.accent;
+    k.c.border_active = p.accent;
     k.c.std_icon_invert = p.accent_text;
     k.metrics.dialog = Some(DialogMetrics {
         radius: 18.0,

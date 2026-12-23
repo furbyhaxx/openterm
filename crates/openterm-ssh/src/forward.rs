@@ -70,8 +70,10 @@ pub async fn spawn_port_forward(
 
     match rule.kind {
         ForwardKind::Local | ForwardKind::DynamicSocks5 => {
+            let listener = TcpListener::bind((rule.bind_host.as_str(), rule.bind_port))
+                .await
+                .map_err(|e| SshError::Ssh(cannot_listen(&rule, &e)))?;
             let session = Arc::new(open_authenticated_session(&spec, questions).await?);
-            let listener = TcpListener::bind((rule.bind_host.as_str(), rule.bind_port)).await?;
             bound_port = listener.local_addr()?.port();
             let tx_c = Arc::clone(&tx_bytes);
             let rx_c = Arc::clone(&rx_bytes);
@@ -187,6 +189,18 @@ pub async fn spawn_port_forward(
         tx_bytes,
         rx_bytes,
     })
+}
+
+fn cannot_listen(rule: &PortForwardRule, err: &std::io::Error) -> String {
+    let (host, port) = (&rule.bind_host, rule.bind_port);
+    match err.kind() {
+        std::io::ErrorKind::AddrInUse => format!("Another program on this device already uses port {port}."),
+        std::io::ErrorKind::PermissionDenied => {
+            format!("This device does not let OpenTerm open port {port}. Choose a port from 1024 up.")
+        }
+        std::io::ErrorKind::AddrNotAvailable => format!("This device has no address {host}."),
+        _ => format!("Could not listen on {host}:{port}: {err}"),
+    }
 }
 
 async fn lost(session: &Handle<HostKeyChecker>) {

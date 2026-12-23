@@ -3,13 +3,14 @@
 use hobel::{col, row, text, El};
 use hobel_icons as icons;
 
+use crate::state::library_ui::ForwardState;
 use crate::state::host_actions::uptime;
 use crate::state::sftp_state::Load;
 use crate::state::{ActiveForward, ConnectionStatus, MainTab, SftpTab, State, TerminalSession, VaultSection};
 use crate::theme::Ui;
 use crate::views::ui::{
     badge, button, empty_state, group, icon_button, icon_tile, list_row, screen_header, section_label, ts,
-    vscroll, BadgeTone, Tone, GUTTER, PAGE_MAX_W,
+    vscroll, BadgeTone, Tone, GUTTER,
 };
 use crate::views::vault::host_row::{host_row, quick_row, status_color, status_label};
 use crate::views::vault::search::search_field;
@@ -29,12 +30,6 @@ pub fn connections_screen(s: &State, ui: &Ui) -> El {
                 .on_press_tx(|s: &mut State, tx| s.open_local_shell(tx)),
         );
     }
-    let body = col()
-        .w_full()
-        .max_w(PAGE_MAX_W)
-        .gap(16.0)
-        .child(search_field(s, "conn-search", ui))
-        .children(content(s, ui));
     col()
         .key("connections-screen")
         .w_full()
@@ -43,9 +38,14 @@ pub fn connections_screen(s: &State, ui: &Ui) -> El {
         .child(screen_header("Connections", detail, actions, ui))
         .child(
             vscroll(col().key("connections-scroll").w_full().grow(1.0).min_h(0.0)).child(
-                row().w_full().justify_center().child(col().w_full().px(GUTTER).pt(8.0).pb(32.0).child(
-                    row().w_full().justify_center().child(body),
-                )),
+                col()
+                    .w_full()
+                    .px(GUTTER)
+                    .pt(8.0)
+                    .pb(32.0)
+                    .gap(16.0)
+                    .child(search_field(s, "conn-search", ui))
+                    .children(content(s, ui)),
             ),
         )
 }
@@ -115,37 +115,34 @@ fn content(s: &State, ui: &Ui) -> Vec<El> {
 fn open_rows(s: &State, ui: &Ui) -> Vec<El> {
     let mut rows: Vec<El> = s.sessions.iter().map(|sess| session_row(sess, ui)).collect();
     rows.extend(s.sftp_tabs.iter().map(|tab| files_row(s, tab, ui)));
-    rows.extend(s.active_forwards.iter().map(|f| forward_row(f, ui)));
+    rows.extend(s.active_forwards.iter().map(|f| forward_row(s, f, ui)));
     rows
 }
 
-/// Glyph, word and what follows it: how long it has been open, or what went wrong.
+/// Glyph and word, then how long it has been open, or what went wrong on lines of its own.
 fn status_line(status: ConnectionStatus, note: String, ui: &Ui) -> El {
-    row()
-        .w_full()
-        .gap(8.0)
-        .items_start()
-        .child(status_label(status, ui))
-        .child(
-            text(note)
-                .font(ts(12.5, 400.0))
-                .color(if status == ConnectionStatus::Error { status_color(status, ui) } else { ui.text_muted })
-                .wrap()
-                .grow(1.0)
-                .min_w(0.0),
-        )
+    let failed = status == ConnectionStatus::Error;
+    let label = status_label(status, ui);
+    if note.is_empty() {
+        return label;
+    }
+    let note = text(note)
+        .font(ts(12.5, 400.0))
+        .color(if failed { status_color(status, ui) } else { ui.text_muted })
+        .wrap()
+        .min_w(0.0);
+    if failed {
+        col().w_full().gap(3.0).child(label).child(note.w_full())
+    } else {
+        row().w_full().gap(8.0).items_start().child(label).child(note.grow(1.0))
+    }
 }
 
 fn session_row(sess: &TerminalSession, ui: &Ui) -> El {
     let id = sess.id;
     let note = match sess.status {
         ConnectionStatus::Connected => format!("open for {}", uptime(sess.started_at)),
-        status => sess
-            .status_text
-            .strip_prefix(status.word())
-            .unwrap_or(&sess.status_text)
-            .trim()
-            .to_owned(),
+        _ => sess.status_text.clone(),
     };
     let mut r = list_row(format!("conn-ssh/{id}"), sess.title.clone(), ui)
         .leading(icon_tile(&icons::TERMINAL, ui.accent, ui))
@@ -220,9 +217,14 @@ fn files_row(s: &State, tab: &SftpTab, ui: &Ui) -> El {
     })
 }
 
-fn forward_row(f: &ActiveForward, ui: &Ui) -> El {
+fn forward_row(s: &State, f: &ActiveForward, ui: &Ui) -> El {
     let rid = f.rule.id;
-    let status = if f.active { ConnectionStatus::Connected } else { ConnectionStatus::Closed };
+    let (status, note) = match s.forward_state(rid) {
+        ForwardState::Running => (ConnectionStatus::Connected, String::new()),
+        ForwardState::Starting => (ConnectionStatus::Connecting, String::new()),
+        ForwardState::Stopped => (ConnectionStatus::Closed, String::new()),
+        ForwardState::Failed(why) => (ConnectionStatus::Error, why),
+    };
     let mut r = list_row(format!("conn-fwd/{rid}"), f.rule.label.clone(), ui)
         .leading(icon_tile(&icons::ARROW_UP_DOWN, ui.accent, ui))
         .detail_el(
@@ -235,7 +237,7 @@ fn forward_row(f: &ActiveForward, ui: &Ui) -> El {
                         .color(ui.text_muted)
                         .truncate(),
                 )
-                .child(status_line(status, f.status.clone(), ui)),
+                .child(status_line(status, note, ui)),
         );
     if f.active {
         r = r.trailing(

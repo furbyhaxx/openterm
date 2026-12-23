@@ -233,24 +233,6 @@ pub fn search_bar(s: &State, sess: &TerminalSession, ui: &Ui) -> El {
     )
 }
 
-/// What the reason a session closed reads as.
-fn closed_reason(status_text: &str) -> String {
-    let inner = status_text
-        .strip_prefix("Closed (")
-        .and_then(|rest| rest.strip_suffix(')'))
-        .unwrap_or(status_text);
-    match inner {
-        "exit 0" => "The shell ended normally.".into(),
-        other => match other.strip_prefix("exit ") {
-            Some(code) => format!("The shell ended with code {code}."),
-            None => {
-                let mut chars = other.chars();
-                chars.next().map_or_else(String::new, |c| c.to_uppercase().chain(chars).collect())
-            }
-        },
-    }
-}
-
 /// Whether nothing has been drawn on the screen yet, so a notice has the canvas to itself.
 fn is_blank(sess: &TerminalSession) -> bool {
     let cursor = sess.term.cursor();
@@ -294,7 +276,7 @@ pub fn connection_notice(sess: &TerminalSession, ui: &Ui) -> Option<El> {
         ConnectionStatus::Closed => (
             icon_el(&icons::UNLINK, 22.0, ui.text_muted),
             "Session closed".into(),
-            closed_reason(&sess.status_text),
+            sess.status_text.clone(),
             vec![reconnect("Reconnect"), close()],
         ),
     };
@@ -303,9 +285,9 @@ pub fn connection_notice(sess: &TerminalSession, ui: &Ui) -> Option<El> {
         .min_w(0.0)
         .gap(3.0)
         .child(text(title).font(ts(16.0, 700.0)).color(ui.text))
-        .child(text(detail).font(ts(13.0, 400.0)).color(ui.text_muted));
+        .child(text(detail).font(ts(13.0, 400.0)).color(ui.text_muted).wrap());
     if sess.status != ConnectionStatus::Connecting {
-        copy = copy.child(text("Keys you type are not sent until it is connected again.").font(ts(12.0, 400.0)).color(ui.text_subtle));
+        copy = copy.child(text("Keys you type are not sent until it is connected again.").font(ts(12.0, 400.0)).color(ui.text_subtle).wrap());
     }
     let card = col()
         .key("term-notice")

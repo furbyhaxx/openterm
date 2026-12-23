@@ -34,7 +34,7 @@ pub fn failed(s: &mut State) {
     let sess = front(s);
     blank(sess);
     sess.status = ConnectionStatus::Error;
-    sess.status_text = "Connection refused (os error 111)".into();
+    sess.status_text = "10.0.55.50:22 refused the connection. Is SSH running on that port?".into();
 }
 
 /// A session whose shell ended; its output stays to be read.
@@ -43,7 +43,7 @@ pub fn closed(s: &mut State) {
     sess.zellij = Default::default();
     sess.term.feed(b"\x1b[1;32m>\x1b[0m exit\r\nlogout\r\n");
     sess.status = ConnectionStatus::Closed;
-    sess.status_text = "Closed (exit 0)".into();
+    sess.status_text = "The shell ended normally.".into();
 }
 
 /// The output search with a few matches.

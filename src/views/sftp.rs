@@ -78,7 +78,7 @@ fn transfers_button(s: &State, ui: &Ui) -> El {
 
 /// What the tab shows before any host is open.
 fn host_chooser(s: &State, ui: &Ui) -> El {
-    let mut body = col().w_full().max_w(PAGE_MAX_W).px(GUTTER).pt(4.0).pb(32.0).gap(16.0);
+    let mut body = col().w_full().px(GUTTER).pt(4.0).pb(32.0).gap(16.0);
     if s.vault.hosts.is_empty() {
         body = body.child(empty_state(
             "files-no-hosts",
@@ -301,7 +301,7 @@ fn toolbar(s: &State, ui: &Ui, tab: &SftpTab) -> El {
                 .on_press(move |s: &mut State| s.sftp_reload(id)),
         )
         .child(
-            icon_button("files-more", &icons::MORE_HORIZONTAL, "More actions for this folder", ui)
+            icon_button("files-more", &icons::MORE_VERTICAL, "More actions for this folder", ui)
                 .on_press(move |s: &mut State| s.sftp_folder_actions(id)),
         )
 }

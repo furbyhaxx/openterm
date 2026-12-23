@@ -161,7 +161,7 @@ pub fn zellij_bar(sess: &TerminalSession, ui: &Ui) -> El {
             .child(
                 tool_button(
                     "zj-actions-toggle",
-                    if collapsed { &icons::MORE_HORIZONTAL } else { &icons::CHEVRON_DOWN },
+                    if collapsed { &icons::MORE_VERTICAL } else { &icons::CHEVRON_DOWN },
                     if collapsed { "Show pane actions" } else { "Hide pane actions" },
                     !collapsed,
                     ui,

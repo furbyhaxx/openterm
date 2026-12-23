@@ -2,46 +2,14 @@
 
 use hobel::{col, row, text, El, ScrollSpec, TextEdit};
 use hobel_icons as icons;
-use hobel_kit::TextInput;
 
 use crate::state::State;
 use crate::theme::Ui;
-use crate::views::ui::{icon_button, mono, ts, CONTROL_H, GUTTER};
-
-/// A one-line field with a magnifier and a clear button.
-pub fn search_input(
-    placeholder: &str,
-    edit: &TextEdit,
-    ui: &Ui,
-    access: impl for<'a> Fn(&'a mut State) -> &'a mut TextEdit + 'static,
-) -> TextInput {
-    let _ = ui;
-    TextInput::new(edit)
-        .label(placeholder)
-        .placeholder(placeholder)
-        .width(None)
-        .height(CONTROL_H)
-        .leading_icon(&icons::SEARCH)
-        .clear_button()
-        .on_edit(access)
-}
-
-pub fn search_field(
-    key: &str,
-    placeholder: &str,
-    edit: &TextEdit,
-    ui: &Ui,
-    access: impl for<'a> Fn(&'a mut State) -> &'a mut TextEdit + 'static,
-) -> El {
-    search_input(placeholder, edit, ui, access)
-        .build(&ui.k)
-        .key(key.to_owned())
-        .w_full()
-}
+use crate::views::ui::{icon_button, mono, ts, GUTTER};
 
 /// The three dots at the end of a row.
 pub fn more_button(key: impl Into<String>, label: impl Into<String>, ui: &Ui) -> El {
-    icon_button(key, &icons::MORE_HORIZONTAL, label, ui)
+    icon_button(key, &icons::MORE_VERTICAL, label, ui)
 }
 
 /// A labelled fact on a detail page with buttons at its end.
