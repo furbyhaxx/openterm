@@ -3,7 +3,7 @@ use hobel::{Key, KeyEvent, Mods, Tx};
 
 use super::{on_key_capture, Command};
 use crate::state::demo::apply_scene;
-use crate::state::overlays::Overlay;
+use crate::state::overlays::{Overlay, Prompt};
 use crate::state::{ConnectionStatus, MainTab, State};
 
 fn demo() -> State {
@@ -66,4 +66,16 @@ fn an_address_in_the_palette_becomes_the_first_row() {
     let Overlay::Picker(p) = &s.overlay else { panic!("no palette") };
     assert_eq!(p.matching("root@10.0.0.9")[0].id, "connect:root@10.0.0.9");
     assert!(p.matching("devsrv")[0].id.starts_with("session:"));
+}
+
+#[test]
+fn a_prompt_is_ready_to_type_and_enter_submits_it() {
+    let mut app = TestApp::new((1280.0, 800.0), demo(), crate::views::view);
+    app.state_mut().ask_text(Prompt::new("Rename", "Name", "Rename", |s, text, _| s.notify(text)).initial("old"));
+    app.settle();
+    app.type_text("new name");
+    app.press_key(Key::Enter);
+    app.settle();
+    let said: Vec<_> = app.state().notices.items().iter().map(|n| n.text.clone()).collect();
+    assert_eq!(said, ["new name"], "typing replaces the old text");
 }

@@ -46,6 +46,7 @@ fn confirm(c: &Confirm, ui: &Ui) -> Dialog {
 fn prompt(p: &Prompt, edit: &TextEdit, ui: &Ui) -> Dialog {
     let field = form_field("prompt-text", p.label.clone(), edit, ui, |s| &mut s.prompt_text)
         .placeholder(p.placeholder.clone())
+        .autofocus()
         .input(|i| i.on_submit(|s: &mut State, tx| s.overlay_submit(tx)))
         .build();
     let ready = !edit.text.trim().is_empty();

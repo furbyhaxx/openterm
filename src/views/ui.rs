@@ -497,6 +497,7 @@ pub struct FormField<'a> {
     input: TextInput,
     help: Option<String>,
     error: Option<String>,
+    autofocus: bool,
 }
 
 pub fn form_field<'a>(
@@ -519,6 +520,7 @@ pub fn form_field<'a>(
         label,
         help: None,
         error: None,
+        autofocus: false,
     }
 }
 
@@ -559,6 +561,12 @@ impl FormField<'_> {
         self
     }
 
+    /// Takes the keyboard when the field first shows.
+    pub fn autofocus(mut self) -> Self {
+        self.autofocus = true;
+        self
+    }
+
     /// Marks the field and says what is wrong; `None` clears it.
     pub fn error(mut self, error: Option<impl Into<String>>) -> Self {
         self.error = error.map(Into::into);
@@ -568,6 +576,10 @@ impl FormField<'_> {
     pub fn build(self) -> El {
         let ui = self.ui;
         let invalid = self.error.is_some();
+        let mut input = self.input.invalid(invalid).build(&ui.k).key(self.key.clone()).w_full();
+        if self.autofocus {
+            input = input.autofocus();
+        }
         let mut c = col()
             .key(format!("{}-field", self.key))
             .w_full()
@@ -578,7 +590,7 @@ impl FormField<'_> {
                     .color(ui.text_muted)
                     .a11y_hidden(),
             )
-            .child(self.input.invalid(invalid).build(&ui.k).key(self.key).w_full());
+            .child(input);
         if let Some((line, color)) = self
             .error
             .map(|e| (e, ui.danger))
