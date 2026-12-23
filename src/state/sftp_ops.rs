@@ -228,10 +228,7 @@ impl State {
         let count = paths.len();
         let busy = match inside {
             0 => format!("Deleting {}", items_label(count)),
-            n => format!("Deleting {} and what is inside", items_label(count)).replace(
-                "what is inside",
-                &format!("{n} more"),
-            ),
+            n => format!("Deleting {} and {n} more inside", items_label(count)),
         };
         self.sftp_change(
             tab_id,

@@ -198,6 +198,8 @@ pub fn preview_binary(state: &mut State) {
         p.name = "site-backup.tar.gz".into();
         p.path = format!("{DIR}/site-backup.tar.gz");
         p.body = PreviewBody::Binary("gzip archive");
+        p.stamp = Some(openterm_ssh::sftp::FileStamp { size: 312_000_000, modified: None });
+        p.mode = 0o640;
     }
 }
 

@@ -164,10 +164,11 @@ impl State {
         }
         let in_use = self.sftp_tabs.iter().any(|t| t.host_id == host_id)
             || self.transfers.iter().any(|t| t.host_id == host_id && t.is_active());
-        if !in_use && let Some(pool) = self.files.pools.remove(&host_id) {
-            if let Some(rt) = &self.rt {
-                rt.spawn(async move { pool.close().await });
-            }
+        if !in_use
+            && let Some(pool) = self.files.pools.remove(&host_id)
+            && let Some(rt) = &self.rt
+        {
+            rt.spawn(async move { pool.close().await });
         }
         if self.files.preview.as_ref().is_some_and(|p| p.tab_id == tab_id) {
             self.files.preview = None;

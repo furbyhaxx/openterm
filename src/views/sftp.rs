@@ -558,7 +558,7 @@ fn paste_bar(tab: &SftpTab, count: usize, cut: bool, ui: &Ui) -> El {
                     .color(ui.text),
             )
             .child(
-                text("Open the folder they should go to.")
+                text("Open the target folder.")
                     .font(ts(13.0, 400.0))
                     .color(ui.text_muted)
                     .truncate(),
