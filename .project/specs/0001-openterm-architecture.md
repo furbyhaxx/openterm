@@ -3,79 +3,86 @@ document:
   type: "specification"
   id: "SPEC-0001"
   title: "OpenTerm Architecture and Product Contract"
-  description: "Architecture, crate boundaries, Termius feature parity scope, terminal graphics protocols, Zellij integration, SSH sync, and open-audible updater strategy"
-  status: "draft"
-  revision: 1
+  description: "What OpenTerm is, crate boundaries, behaviour that must hold, the UI contract, storage, sync and updates"
+  status: "published"
+  revision: 2
   created_at: "2026-12-21T16:57:13+01:00"
-  updated_at: "2026-12-21T16:57:13+01:00"
+  updated_at: "2026-12-23T21:16:19+01:00"
   created_by: "orchestrator"
   updated_by: "orchestrator"
   changelog:
-    - revision: 1
-      reason: "Initial architecture contract"
-      changes: ["Defined crate layout, Termius parity scope, graphics protocols, Zellij integration, SSH sync, and GitHub Releases updater"]
+    - revision: 2
+      reason: "v0.2.0: the contract now describes the shipped product"
+      changes: ["UI contract added", "Behaviour rules for sending, reconnecting, deleting and locking", "Local storage sealed with a device key", "Android background service", "Scope matches what is built"]
 ---
 
 # OpenTerm Architecture
 
-## 1. Product Goal
+## 1. Product
 
-OpenTerm is a native Rust/Hobel Android (and desktop Linux preview) SSH client and terminal inspired by the Termius 8.x mobile app:
+SSH client and terminal for Android (phone, tablet) and Linux desktop with the structure of the Termius mobile app. Everything is local: no account, no server side. Devices share one encrypted file on an SSH host of the user.
 
-- **Feature parity (offline/local, zero cloud account):**
-  - Vault with Hosts, nested Groups, Tags, OS/icon metadata, search, Quick Connect (`ssh user@host -p port`), and LAN discovery.
-  - Host editor: hostname, port, user, password/identity/key auth, host chains (`ProxyJump`), SOCKS5 proxy, agent forwarding, keepalive, startup snippet, environment variables, default SFTP path, terminal theme/font overrides, Zellij auto-attach policy.
-  - Keychain: Identities (username + password + key), SSH key import/generation (Ed25519, ECDSA P-256/P-384, RSA, ML-DSA hybrid where supported), SSH certificates, known_hosts SHA-256 fingerprint store with TOFU / mismatch warning.
-  - Multi-tab Connections screen tracking active SSH, SFTP, and Port Forwarding sessions.
-  - Terminal screen: tabs + swipe/switch, GPU grid rendering, Termius-style extra-key bar, keyboard add-on (extra keyboard, snippets, shell history, appearance/theme, file upload paperclip), touch gestures (long-press arrow drag with 3 speed gears, double-tap Tab, pinch zoom, selection handles, copy/paste, three-finger paste, share-to-upload), OSC 52 clipboard, OSC 7 cwd, OSC 8 hyperlinks, OSC 133 shell marks, auth banners.
-  - Multi-tab SFTP browser: directory listing, sorting, file preview, built-in text editor, upload/download via Android SAF, recursive copy/move/rename/delete/chmod, Transfers queue with progress/cancel/retry, one-tap jump between Terminal and SFTP.
-  - Snippets: folders/tags, `{{variable}}` templates, run in active session or multiple hosts, startup snippets.
-  - Port Forwarding: Local (`-L`), Remote (`-R`), Dynamic SOCKS5 (`-D`) rules tied to hosts with live status and byte counters.
-  - Session Logs: per-host rolling capture, save/bookmark selected logs, comments, search/export.
-  - Local terminal fallback (on desktop via PTY; on Android restricted to app sandbox shell when available).
-  - Settings: Appearance (theme, Material You option, terminal color schemes, font size, cursor style, ligatures), Terminal & Gestures (bell/haptic, scrollback, arrow-key gesture speed, volume buttons, OSC 52 policy), Security (biometric lock, encrypted vault passphrase, clipboard sensitivity), Updates (open-audible strategy).
-  - Import, Export, and SSH Sync (replacing Termius cloud):
-    - Import `~/.ssh/config` (with `Include`, `Host`, `HostName`, `User`, `Port`, `IdentityFile`, `ProxyJump`, `ForwardAgent`, `ServerAliveInterval`, `LocalForward`, `RemoteForward`, `DynamicForward`).
-    - Export/Import portable encrypted OpenTerm vault bundle (`.openterm.enc`, ChaCha20-Poly1305 + scrypt) or plaintext JSON when explicitly chosen.
-    - SSH Sync: push/pull/3-way merge the encrypted vault bundle over SFTP to any user-configured SSH host & path (e.g. `~/.config/openterm/vault.openterm.enc`), with conflict preview and automatic backup.
+What each feature does for the user is described in `docs/`; this file holds what must stay true underneath.
 
-- **Native Terminal Images:**
-  - Kitty Graphics Protocol (`ESC _ G ... ESC \`): direct and chunked transmission, PNG/RGB/RGBA/zlib payloads, virtual/direct placements, z-index (below/above text), delete commands, cursor advancement.
-  - Sixel (`ESC P ... q ... ESC \`): decoded via `icy_sixel`.
-  - iTerm2 Inline Images (`ESC ] 1337 ; File=...`): base64 PNG/JPEG/GIF/WebP/BMP with `inline=1`, width/height cell/px/% hints, `preserveAspectRatio`.
-  - Bounded RGBA cache (max entry count and max decoded pixel bytes) uploaded as `hobel::pixels::Pixels` overlays aligned to terminal cell coordinates and scrolling with scrollback.
+In scope: hosts with nested groups, tags and inherited defaults; quick connect; LAN discovery; keychain (keys, logins, known hosts, key deployment); terminal with search, links, inline images and Zellij control; SFTP browser with transfers and editing; snippets; port forwards (`-L`, `-R`, `-D`); session logs; import from `~/.ssh`; sync, backup; app lock; self-update; local shell on Linux.
 
-- **Native Zellij Integration (0.46+):**
-  - Per-host Zellij mode: `Off`, `Detect`, `AutoAttach { session }`, `PromptPicker`.
-  - Session picker sheet populated via `zellij list-sessions -n`.
-  - Remote event listener (`zellij events`) parsing structured JSONL events (`initial_state`, `tab_created`, `tab_closed`, `tab_renamed`, `tab_focused`, `pane_opened`, `pane_closed`, `pane_focused`, `pane_renamed`, `mode_changed`) over a dedicated SSH exec channel.
-  - Touch-friendly Zellij overlay bar above the extra-key bar: session chip, scrollable tab chips (tap to switch, `+` new tab, long-press rename/close), active mode pill (`NORMAL`/`LOCKED`/`PANE`/`TAB`/`RESIZE`/`MOVE`/`SEARCH`/`SESSION`), quick pane buttons (split right/down, float, fullscreen, zoom, detach), and resize sync.
-  - Works over raw SSH PTY without requiring server-side custom plugins.
+Not built: Mosh, Telnet, serial, SSH certificates, teams, a cloud service.
 
-## 2. Crate Boundaries
+## 2. Crates
 
 | Crate | Purpose |
 |---|---|
-| `crates/openterm-core` | Pure domain model, encrypted vault (`ChaCha20-Poly1305` + `scrypt`), `~/.ssh/config` parser, import/export, 3-way vault merge, snippet template engine, themes, known_hosts parsing |
-| `crates/openterm-zellij` | Pure Zellij protocol parsers (`list-sessions`, `list-tabs --json`, `list-panes --json`, `events` JSONL), command builders, mode/state model |
-| `crates/openterm-term` | `alacritty_terminal`-backed VT/xterm engine + zero-copy escape demuxer (Kitty/Sixel/iTerm2, OSC 7/8/52/133), bounded RGBA image store, selection, search, input encoder (keys, chords, mouse SGR 1006, bracketed paste) |
-| `crates/openterm-ssh` | `russh` + `russh-sftp` async engine on Tokio: connections, `ProxyJump`, SOCKS5, auth (key, cert, password, keyboard-interactive), keygen, agent forwarding, SFTP + transfer queue, port forwarding (`-L`/`-R`/`-D`), Zellij exec/events channels, SSH vault sync, LAN scanner |
-| `.` (`openterm`) | Hobel app: `android_main!`, Termius-inspired adaptive UI (phone bottom bar / tablet top tabs / foldable), GPU terminal view with image overlays & gestures, Keystore/SAF bridges, GitHub Releases auto-updater |
+| `crates/openterm-core` | Domain model, vault encryption, merge, `~/.ssh` parsing, snippets, themes. No I/O |
+| `crates/openterm-term` | Terminal emulation on `alacritty_terminal`, image protocols, input encoding. No I/O |
+| `crates/openterm-zellij` | Zellij 0.46+ parsers, state and scripts. No I/O |
+| `crates/openterm-ssh` | `russh` and `russh-sftp` on Tokio: sessions, files, forwards, sync, discovery |
+| `crates/openterm-pty` | Local shell on Linux |
+| `.` (`openterm`) | The Hobel app |
 
-## 3. Git Remotes and Auto-Updater Strategy
+Libraries know nothing of the app. The app talks to a session only through `SshCommand` and `SshEvent`.
 
-Matching `open-audible`:
-- `origin`: `https://git.viitrium.io/furbyhaxx/openterm.git`
-- `public`: `https://github.com/furbyhaxx/openterm.git`
-- Auto-updater (`src/updater.rs` + `src/updater/endpoint.rs`):
-  - Release builds query `https://api.github.com/repos/furbyhaxx/openterm/releases/latest`.
-  - Debug builds never contact GitHub; they require `OPENTERM_UPDATE_API_URL` or `update-endpoint.txt` pointing to loopback / `10.0.2.2`.
-  - Exact-ABI APK selection on Android (`arm64-v8a.apk`, `x86_64.apk`, or `universal`), SHA-256 verification, ZIP/ELF magic check, persisted `staged.json`.
-  - Android opens `hobel::android::install_apk` only when the user taps **Update**; never installs on close. Desktop supports atomic swap on close or manual apply.
+## 3. Behaviour that must hold
 
-## 4. Security and Verification
+- **Nothing typed blind.** Input goes only to a connected session. While it is down, keys are dropped and the user sees why. Nothing is queued into the next shell.
+- **A send has one target.** A snippet, a shared text or a confirmed paste is bound to the session the user picked. If that is gone, nothing is sent.
+- **Pastes of several lines are shown first.**
+- **Reading stays put.** Scrolled up, the view stays on its lines while output arrives.
+- **Reconnect** tries 8 times with growing pauses, with the app in front or in the background, and never after the user disconnected.
+- **Local deletes can be undone, remote ones ask first.** So does everything that ends a running program.
+- **Uploads** appear in the folder at once, go to a temporary name and are renamed when complete. A taken name is asked about. A file changed on the server meanwhile is never overwritten silently.
+- **Host keys** are checked against the vault. A changed key blocks until the user decides.
+- **Typed text is not lost.** Leaving an editor with changes asks.
 
-- Passwords, private keys, and vault passphrases use `zeroize` and stay out of logs.
-- On Android, vault master key and secrets use `hobel::credentials::Credentials::system()` (Android Keystore AES-256-GCM) off the UI thread.
-- Host keys verify against `known_hosts` with SHA-256 fingerprints; changed keys hard-block pending explicit user confirmation.
-- Verification uses workspace unit tests, `hobel check --pins-only`, `hobel audit --strict`, headless desktop/mobile snapshots (`--snap`), and real Android emulator APK testing (including live SSH to configured test hosts with inline images and Zellij).
+## 4. UI contract
+
+- Structure: phone has three bottom tabs (Vaults, Connections, Settings). Wide windows have terminals as tabs on top and sections in a rail. Editors and details are full pages, not dialogs.
+- Depth comes from surface steps (`bg` < `surface` < `surface_elevated` < `surface_pressed`). Borders only on text fields and selected choices. Colours only from the palette; dark and light both work.
+- Type: page title 24/700, section title 13/600 muted, row title 15/600, row detail 13/400 muted, caption 12/400. Monospace only for addresses, fingerprints, commands and paths.
+- One fact per row. State is glyph, colour and word together. One main action per screen.
+- Touch targets are at least 44 by 44. Every action works by touch, by mouse with a hover state, and by keyboard with visible focus.
+- A known set of values is a searchable picker. Row menus open by long press, right click and a visible button.
+- Notices disappear by themselves. Errors say what failed and what to do.
+- Wording: plain English, sentence case, no jargon beyond SSH's own.
+- Icons from `hobel_icons`. No emojis.
+
+## 5. Storage and security
+
+- Local vault `vault.otv`, its previous save and the session logs are sealed with a random device key (ChaCha20-Poly1305). The key lives in Android's key store or the Linux Secret Service, else in a file only the user can read. A vault that cannot be read is never overwritten without asking.
+- Sync file and backups are `OTV1` bundles: scrypt and ChaCha20-Poly1305 with a passphrase of the user. The passphrase is kept on the device, sealed with the device key.
+- Merge: later change wins, deletes travel as tombstones. Settings and logs never leave the device.
+- App lock (Android) covers the whole app after the chosen time away, measured on the wall clock; sessions keep running.
+- Copied secrets are marked sensitive and cleared after 30 seconds. Programs on a server may write the clipboard, not read it, unless the user allows it.
+
+## 6. Android
+
+- Sessions, forwards and transfers hold a foreground service with a notification and **Disconnect all**. A connection waiting for its next try counts as work.
+- Links `ssh://`, `sftp://` and shared text, pictures and files are accepted, and always confirmed before anything connects or is sent.
+
+## 7. Updates
+
+- Release builds ask GitHub Releases of `furbyhaxx/openterm`. Debug builds only talk to loopback (`OPENTERM_UPDATE_API_URL`).
+- The asset must match the platform and its SHA-256 from the notes or the API. Android installs only after a tap. Linux swaps the binary when the app closes.
+
+## 8. Verification
+
+Unit tests per crate, headless UI tests with Hobel's `TestApp`, live SSH tests against a throwaway `sshd`, pictures of every scene, and a pass on an Android emulator for phone and tablet before a release.
