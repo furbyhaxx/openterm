@@ -24,6 +24,64 @@ fn derive_key(passphrase: &str, salt: &[u8]) -> Result<Zeroizing<[u8; 32]>, Core
     Ok(key)
 }
 
+const DEVICE_MAGIC: &[u8; 4] = b"OTD1";
+
+/// Length of the random key that seals files on one device.
+pub const DEVICE_KEY_LEN: usize = 32;
+
+/// Makes a fresh random device key.
+pub fn generate_device_key() -> Result<Zeroizing<[u8; DEVICE_KEY_LEN]>, CoreError> {
+    let mut key = Zeroizing::new([0u8; DEVICE_KEY_LEN]);
+    getrandom::getrandom(key.as_mut()).map_err(|e| CoreError::Random(e.to_string()))?;
+    Ok(key)
+}
+
+/// Seals `plaintext` with a device key (`OTD1 || nonce || ciphertext`). Unlike the portable
+/// `OTV1` bundle there is no passphrase and no key derivation, so saving stays cheap.
+pub fn seal_with_device_key(
+    plaintext: &[u8],
+    key: &[u8; DEVICE_KEY_LEN],
+) -> Result<Vec<u8>, CoreError> {
+    let mut nonce = [0u8; NONCE_LEN];
+    getrandom::getrandom(&mut nonce).map_err(|e| CoreError::Random(e.to_string()))?;
+    let ciphertext = ChaCha20Poly1305::new(key.into())
+        .encrypt(
+            Nonce::from_slice(&nonce),
+            Payload {
+                msg: plaintext,
+                aad: DEVICE_MAGIC,
+            },
+        )
+        .map_err(|_| CoreError::InvalidVault("encryption failed".into()))?;
+    let mut out = Vec::with_capacity(DEVICE_MAGIC.len() + NONCE_LEN + ciphertext.len());
+    out.extend_from_slice(DEVICE_MAGIC);
+    out.extend_from_slice(&nonce);
+    out.extend_from_slice(&ciphertext);
+    Ok(out)
+}
+
+/// Opens what [`seal_with_device_key`] wrote.
+pub fn open_with_device_key(
+    sealed: &[u8],
+    key: &[u8; DEVICE_KEY_LEN],
+) -> Result<Zeroizing<Vec<u8>>, CoreError> {
+    let body = sealed
+        .strip_prefix(DEVICE_MAGIC)
+        .filter(|b| b.len() > NONCE_LEN)
+        .ok_or_else(|| CoreError::InvalidVault("missing OTD1 header".into()))?;
+    let (nonce, ciphertext) = body.split_at(NONCE_LEN);
+    ChaCha20Poly1305::new(key.into())
+        .decrypt(
+            Nonce::from_slice(nonce),
+            Payload {
+                msg: ciphertext,
+                aad: DEVICE_MAGIC,
+            },
+        )
+        .map(Zeroizing::new)
+        .map_err(|_| CoreError::DecryptionFailed)
+}
+
 /// Encrypts a vault into a portable binary bundle (`OTV1 || salt || nonce || ciphertext`).
 pub fn encrypt_vault(vault: &Vault, passphrase: &str) -> Result<Vec<u8>, CoreError> {
     let plaintext = Zeroizing::new(serde_json::to_vec(vault)?);

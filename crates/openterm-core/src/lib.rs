@@ -46,6 +46,7 @@ pub use ssh_include::{
 };
 pub use themes::{find_theme, BUILTIN_THEMES, TerminalTheme};
 pub use vault_crypto::{
-    decrypt_vault, encrypt_vault, export_plaintext_json, import_plaintext_json, merge_vaults,
-    MergeReport,
+    decrypt_vault, encrypt_vault, export_plaintext_json, generate_device_key,
+    import_plaintext_json, merge_vaults, open_with_device_key, seal_with_device_key, MergeReport,
+    DEVICE_KEY_LEN,
 };

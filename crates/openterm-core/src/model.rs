@@ -527,12 +527,19 @@ pub struct AppSettings {
     #[serde(default)]
     pub keyboard: KeyboardSettings,
     pub biometric_lock: bool,
+    /// How long the app may stay in the background before it locks.
+    #[serde(default = "default_lock_after")]
+    pub lock_after_secs: u32,
     pub sensitive_clipboard: bool,
     pub zellij_bar_enabled: bool,
     pub image_protocols_enabled: bool,
     pub image_cache_max_mib: u16,
     pub auto_update_enabled: bool,
     pub save_session_logs: bool,
+}
+
+fn default_lock_after() -> u32 {
+    60
 }
 
 impl Default for AppSettings {
@@ -553,6 +560,7 @@ impl Default for AppSettings {
             volume_buttons: VolumeButtonAction::None,
             keyboard: KeyboardSettings::default(),
             biometric_lock: false,
+            lock_after_secs: default_lock_after(),
             sensitive_clipboard: true,
             zellij_bar_enabled: true,
             image_protocols_enabled: true,
@@ -640,7 +648,9 @@ pub fn parse_quick_connect(raw: &str) -> Result<QuickConnectTarget, CoreError> {
             i += 1;
             continue;
         }
-        endpoint = Some(tok);
+        if endpoint.replace(tok).is_some() {
+            return Err(CoreError::InvalidTarget("expected one address".into()));
+        }
         i += 1;
     }
 

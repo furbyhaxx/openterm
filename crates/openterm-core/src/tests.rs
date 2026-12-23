@@ -82,6 +82,8 @@ fn parses_quick_connect_targets() {
     assert_eq!(t.hostname, "10.0.55.50");
     assert_eq!(t.port, 2222);
 
+    assert!(parse_quick_connect("rm -rf build dist").is_err());
+
     let u = parse_quick_connect("sftp://furby@devsrv01:22/home/furby").unwrap();
     assert_eq!(u.protocol, "sftp");
     assert_eq!(u.path.as_deref(), Some("/home/furby"));
