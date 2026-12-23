@@ -271,7 +271,7 @@ pub(crate) async fn open_session(
 const PASSWORD_ATTEMPTS: u32 = 3;
 
 /// What the password prompt shows.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct PasswordPromptInfo {
     pub user: String,
     pub host: String,

@@ -2,7 +2,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use openterm_core::{ForwardKind, PortForwardRule};
-use russh::client::{ChannelOpenHandle, Msg};
+use russh::client::{ChannelOpenHandle, Handle, Msg};
 use russh::{Channel, ChannelOpenFailure, Disconnect};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
@@ -10,7 +10,11 @@ use tokio::sync::{mpsc, watch};
 use tokio::time::{Duration, timeout};
 
 use crate::SshError;
-use crate::session::{SshConnectSpec, open_authenticated_session, open_session};
+use crate::auth::HostKeyChecker;
+use crate::session::{SshConnectSpec, SshEvent, open_authenticated_session, open_session};
+
+/// How often a forward looks whether its connection still stands.
+const LOST_CHECK: Duration = Duration::from_secs(2);
 
 #[derive(Clone, Debug, Default)]
 pub struct ForwardStats {
@@ -22,6 +26,8 @@ pub struct ForwardStats {
 pub struct ForwardHandle {
     bound_port: u16,
     cancel_tx: watch::Sender<bool>,
+    /// Closes when the forward no longer runs.
+    alive: watch::Receiver<()>,
     pub tx_bytes: Arc<AtomicU64>,
     pub rx_bytes: Arc<AtomicU64>,
 }
@@ -36,6 +42,12 @@ impl ForwardHandle {
         let _ = self.cancel_tx.send(true);
     }
 
+    /// Resolves once the forward no longer runs: it was stopped, or its connection was lost.
+    pub fn ended(&self) -> impl Future<Output = ()> + Send + 'static {
+        let mut alive = self.alive.clone();
+        async move { while alive.changed().await.is_ok() {} }
+    }
+
     pub fn stats(&self) -> ForwardStats {
         ForwardStats {
             active_connections: 0,
@@ -48,22 +60,25 @@ impl ForwardHandle {
 pub async fn spawn_port_forward(
     spec: SshConnectSpec,
     rule: PortForwardRule,
+    questions: Option<&mpsc::Sender<SshEvent>>,
 ) -> Result<ForwardHandle, SshError> {
     let bound_port;
     let (cancel_tx, mut cancel_rx) = watch::channel(false);
+    let (alive_tx, alive) = watch::channel(());
     let tx_bytes = Arc::new(AtomicU64::new(0));
     let rx_bytes = Arc::new(AtomicU64::new(0));
 
     match rule.kind {
         ForwardKind::Local | ForwardKind::DynamicSocks5 => {
-            let session = Arc::new(open_authenticated_session(&spec, None).await?);
+            let session = Arc::new(open_authenticated_session(&spec, questions).await?);
             let listener = TcpListener::bind((rule.bind_host.as_str(), rule.bind_port)).await?;
             bound_port = listener.local_addr()?.port();
             let tx_c = Arc::clone(&tx_bytes);
             let rx_c = Arc::clone(&rx_bytes);
             let fixed =
                 (rule.kind == ForwardKind::Local).then_some((rule.target_host, rule.target_port));
-            tokio::spawn(serve(listener, cancel_rx, move |mut tcp| {
+            let connection = Arc::clone(&session);
+            let running = serve(listener, cancel_rx, move |mut tcp| {
                 let session = Arc::clone(&session);
                 let target = fixed.clone();
                 let tx_bytes = Arc::clone(&tx_c);
@@ -90,7 +105,14 @@ pub async fn spawn_port_forward(
                         relay(tcp, channel, &tx_bytes, &rx_bytes).await;
                     }
                 }
-            }));
+            });
+            tokio::spawn(async move {
+                let _alive = alive_tx;
+                tokio::select! {
+                    () = running => {}
+                    () = lost(&connection) => {}
+                }
+            });
         }
         ForwardKind::Remote => {
             let (send, mut incoming) = mpsc::channel(32);
@@ -98,7 +120,7 @@ pub async fn spawn_port_forward(
                 bind: rule.bind_host.clone(),
                 send,
             };
-            let session = open_session(&spec, None, Some(remote)).await?;
+            let session = open_session(&spec, questions, Some(remote)).await?;
             let assigned = session.tcpip_forward(&rule.bind_host, u32::from(rule.bind_port))
                 .await.map_err(|error| SshError::Ssh(match error {
                     russh::Error::RequestDenied => format!(
@@ -120,6 +142,7 @@ pub async fn spawn_port_forward(
             let tx = Arc::clone(&tx_bytes);
             let rx = Arc::clone(&rx_bytes);
             tokio::spawn(async move {
+                let _alive = alive_tx;
                 let mut streams = tokio::task::JoinSet::new();
                 let target = Arc::<str>::from(rule.target_host);
                 loop {
@@ -160,9 +183,16 @@ pub async fn spawn_port_forward(
     Ok(ForwardHandle {
         bound_port,
         cancel_tx,
+        alive,
         tx_bytes,
         rx_bytes,
     })
+}
+
+async fn lost(session: &Handle<HostKeyChecker>) {
+    while !session.is_closed() {
+        tokio::time::sleep(LOST_CHECK).await;
+    }
 }
 
 pub(crate) struct RemoteListener {
@@ -222,6 +252,7 @@ async fn stopping_forward_closes_established_streams() {
     let handle = ForwardHandle {
         bound_port: address.port(),
         cancel_tx,
+        alive: watch::channel(()).1,
         tx_bytes: Arc::default(),
         rx_bytes: Arc::default(),
     };

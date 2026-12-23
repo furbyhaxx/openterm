@@ -12,7 +12,7 @@ use uuid::Uuid;
 
 use crate::SshError;
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Default)]
 pub struct HostKeyPromptInfo {
     pub host: String,
     pub port: u16,

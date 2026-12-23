@@ -253,7 +253,7 @@ fn closing_the_wizard_drops_its_pending_host_key_prompt_and_secrets() {
     state.open_import_wizard(WizardSource::Server);
     state.import_wizard.password = TextEdit::new("hunter2");
     let (reply, mut verdict) = tokio::sync::oneshot::channel();
-    state.host_key_prompt = Some(PendingHostKeyPrompt {
+    state.host_key_prompt = Some(crate::state::types::PendingHostKeyPrompt {
         session_id: WIZARD_PROMPT_ID,
         info: openterm_ssh::HostKeyPromptInfo {
             host: "h".into(),

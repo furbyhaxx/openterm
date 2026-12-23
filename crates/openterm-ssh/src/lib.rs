@@ -45,7 +45,7 @@ pub use auth::{
     export_private_key, generate_key, generate_keypair, import_key_pem, import_key_pem_as,
     load_ssh_key, public_key_fingerprint_sha256, GeneratedKey, HostKeyPromptInfo, HostKeyVerdict,
 };
-pub use deploy::{DeployOutcome, deploy_public_key};
+pub use deploy::{DeployOutcome, deploy_public_key, deploy_public_key_with_events};
 pub use discover::{discover_lan, lan_prefixes, scan_subnet_ssh, LanHost, LanNet};
 pub use tokio_util::sync::CancellationToken;
 pub use forward::{spawn_port_forward, ForwardHandle, ForwardStats};

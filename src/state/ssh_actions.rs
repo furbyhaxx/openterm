@@ -5,16 +5,13 @@ use chrono::Utc;
 use hobel::Tx;
 use openterm_core::{parse_quick_connect, Host, PortForwardRule, ZellijPolicy};
 use openterm_ssh::{
-    connect_and_run_pty, scan_subnet_ssh, spawn_port_forward, sync_vault_over_ssh, HostKeyVerdict,
+    connect_and_run_pty, scan_subnet_ssh, spawn_port_forward, sync_vault_over_ssh,
     SshAuthMethod, SshCommand, SshConnectSpec, SshEvent,
 };
 use tokio::sync::mpsc;
 use uuid::Uuid;
 
-use super::types::{
-    make_known_host, ActiveForward, ConnectionStatus, PendingHostKeyPrompt,
-    PendingPasswordPrompt, SubmittedPassword, TerminalSession,
-};
+use super::types::{ActiveForward, ConnectionStatus, TerminalSession};
 use super::State;
 
 const MAX_RECONNECT_ATTEMPTS: u32 = 8;
@@ -371,11 +368,7 @@ impl State {
             }
             SshEvent::Data(bytes) => self.handle_terminal_data(session_id, &bytes, tx),
             SshEvent::HostKeyPrompt { info, reply } => {
-                self.host_key_prompt = Some(PendingHostKeyPrompt {
-                    session_id,
-                    info,
-                    reply: Some(reply),
-                });
+                self.ask_host_key(session_id, info, reply);
                 true
             }
             SshEvent::PasswordPrompt { info, reply } => {
@@ -426,84 +419,6 @@ impl State {
         }
     }
 
-    pub fn resolve_host_key_prompt(&mut self, verdict: HostKeyVerdict) {
-        let Some(mut prompt) = self.host_key_prompt.take() else {
-            return;
-        };
-        if verdict == HostKeyVerdict::TrustAndRemember {
-            let entry = make_known_host(&prompt.info);
-            self.vault
-                .known_hosts
-                .retain(|k| !(k.host_pattern == entry.host_pattern && k.algorithm == entry.algorithm));
-            self.vault.known_hosts.push(entry);
-            self.persist_vault();
-        }
-        if let Some(reply) = prompt.reply.take() {
-            let _ = reply.send(verdict);
-        }
-    }
-
-    /// Shows the password prompt for connection `conn_id` and puts the cursor in its field.
-    pub fn open_password_prompt(
-        &mut self,
-        conn_id: Uuid,
-        host_id: Option<Uuid>,
-        info: openterm_ssh::PasswordPromptInfo,
-        reply: tokio::sync::oneshot::Sender<Option<String>>,
-        tx: &mut Tx,
-    ) {
-        let save = self
-            .submitted_password
-            .as_ref()
-            .is_some_and(|p| p.conn_id == conn_id && p.save);
-        self.edits.password_prompt = hobel::TextEdit::default();
-        self.password_prompt = Some(PendingPasswordPrompt {
-            conn_id,
-            host_id,
-            info,
-            save,
-            reply: Some(reply),
-        });
-        tx.focus(PASSWORD_FIELD_KEY, false);
-    }
-
-    /// Sends the typed password (`Some`) or a cancel (`None`) back to the waiting connection.
-    pub fn resolve_password_prompt(&mut self, submit: bool) {
-        let Some(mut prompt) = self.password_prompt.take() else {
-            return;
-        };
-        let password = std::mem::take(&mut self.edits.password_prompt.text);
-        self.edits.password_prompt = hobel::TextEdit::default();
-        let answer = (submit && !password.is_empty()).then_some(password);
-        if let Some(pw) = &answer {
-            self.submitted_password = Some(SubmittedPassword {
-                conn_id: prompt.conn_id,
-                host_id: prompt.host_id,
-                password: pw.clone(),
-                save: prompt.save,
-            });
-        }
-        if let Some(reply) = prompt.reply.take() {
-            let _ = reply.send(answer);
-        }
-    }
-
-    /// Connection `conn_id` signed in: remember the password it was given for this run, and in
-    /// the vault when the user asked to save it.
-    pub fn accept_submitted_password(&mut self, conn_id: Uuid) {
-        let Some(sub) = self.submitted_password.take_if(|s| s.conn_id == conn_id) else {
-            return;
-        };
-        let Some(host_id) = sub.host_id else { return };
-        if sub.save
-            && let Some(host) = self.vault.hosts.iter_mut().find(|h| h.id == host_id)
-        {
-            host.password = Some(sub.password.clone());
-            self.persist_vault();
-        }
-        self.session_passwords.insert(host_id, sub.password);
-    }
-
     pub fn start_port_forward(&mut self, rule: PortForwardRule) {
         let Some(host) = self.vault.hosts.iter().find(|h| h.id == rule.host_id).cloned() else {
             return;
@@ -520,9 +435,17 @@ impl State {
             active: false,
         });
         let spec = self.build_connect_spec(&host, 80, 24);
+        let questions = self.connection_questions(host.id, rule_id);
         rt.spawn(async move {
-            let res = spawn_port_forward(spec, rule).await.map(crate::session_service::ManagedForward::new);
+            let res = spawn_port_forward(spec, rule, questions.as_ref())
+                .await
+                .map(crate::session_service::ManagedForward::new);
+            let ended = res.as_ref().ok().map(|f| f.ended());
+            let watcher = handle.clone();
             handle.update_if(move |state, _| {
+                if res.is_ok() {
+                    state.accept_submitted_password(rule_id);
+                }
                 if let Some(f) = state.active_forwards.iter_mut().find(|f| f.rule.id == rule_id) {
                     match res {
                         Ok(fh) => {
@@ -539,7 +462,30 @@ impl State {
                 }
                 false
             });
+            if let Some(ended) = ended {
+                ended.await;
+                watcher.update_if(move |state, _| state.forward_lost(rule_id));
+            }
         });
+    }
+
+    /// The forward ended by itself; one the user stopped has no handle any more.
+    fn forward_lost(&mut self, rule_id: Uuid) -> bool {
+        let Some(f) = self
+            .active_forwards
+            .iter_mut()
+            .find(|f| f.rule.id == rule_id && f.handle.is_some())
+        else {
+            return false;
+        };
+        f.handle = None;
+        f.active = false;
+        f.status = "The connection to the server was lost.".into();
+        let rule = f.rule.clone();
+        self.notify_action(format!("Forward {} stopped: the connection was lost.", rule.label), "Restart", move |s, _| {
+            s.start_port_forward(rule.clone());
+        });
+        true
     }
 
     pub fn stop_port_forward(&mut self, rule_id: Uuid) {

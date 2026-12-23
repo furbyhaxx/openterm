@@ -7,7 +7,6 @@ mod keys;
 mod logins;
 mod logs;
 mod snippets;
-pub(crate) mod ssh_seam;
 
 use super::pages::Page;
 use super::State;

@@ -10,7 +10,7 @@ use uuid::Uuid;
 
 use super::overlays::Prompt;
 use super::sftp_state::{Load, LoadFailure, RECENT_FOLDERS, SftpTab};
-use super::types::{MainTab, PendingHostKeyPrompt};
+use super::types::MainTab;
 use super::State;
 
 /// Runs `work` on a live client, connecting again once when the connection drops under it and
@@ -69,25 +69,7 @@ impl State {
         };
         let pool = self.files_pool(host_id);
         let spec = self.build_connect_spec(&host, 80, 24);
-        let (events, mut questions) = mpsc::channel::<SshEvent>(8);
-        let asker = handle.clone();
-        rt.spawn(async move {
-            while let Some(event) = questions.recv().await {
-                match event {
-                    SshEvent::HostKeyPrompt { info, reply } => asker.update(move |state, _| {
-                        state.host_key_prompt = Some(PendingHostKeyPrompt {
-                            session_id: conn_id,
-                            info,
-                            reply: Some(reply),
-                        });
-                    }),
-                    SshEvent::PasswordPrompt { info, reply } => asker.update(move |state, tx| {
-                        state.open_password_prompt(conn_id, Some(host_id), info, reply, tx);
-                    }),
-                    _ => {}
-                }
-            }
-        });
+        let Some(events) = self.connection_questions(host_id, conn_id) else { return };
         rt.spawn(async move {
             let result = run_with_pool(&pool, &spec, &events, retry, work).await;
             drop(events);

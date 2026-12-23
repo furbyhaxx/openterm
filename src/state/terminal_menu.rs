@@ -91,7 +91,8 @@ impl State {
             .item(&icons::SEARCH, "Search", move |s, _tx| s.open_terminal_search(id))
             .item(&icons::CODE, "Snippets", move |s, _tx| s.open_snippet_picker(id));
         if host.is_some() {
-            sheet = sheet.item(&icons::FOLDER_OPEN, "Files here", move |s, tx| s.open_terminal_files(id, tx));
+            sheet = sheet.item(&icons::FOLDER_OPEN, "Files here", move |s, _tx| s.open_terminal_files(id));
+            sheet = sheet.item(&icons::UPLOAD, "Upload files here", move |s, tx| s.upload_to_terminal(id, tx));
         }
         sheet = sheet
             .item(&icons::TYPE, "Text size", move |s, _tx| s.open_text_size_picker(id))
@@ -183,10 +184,22 @@ impl State {
     }
 
     /// Opens the files of the host of session `id`.
-    pub fn open_terminal_files(&mut self, id: Uuid, _tx: &mut Tx) {
-        if let Some(host) = self.terminal(id).and_then(|s| s.host_id) {
-            self.open_sftp_for_host(host);
+    pub fn open_terminal_files(&mut self, id: Uuid) {
+        if let Some((host, folder)) = self.terminal_folder(id) {
+            self.open_files_at(host, folder);
         }
+    }
+
+    fn upload_to_terminal(&mut self, id: Uuid, tx: &mut Tx) {
+        if let Some((host, folder)) = self.terminal_folder(id) {
+            self.pick_and_upload(host, folder, tx);
+        }
+    }
+
+    /// The host of session `id` and the folder its shell is in, when the shell reports it.
+    fn terminal_folder(&self, id: Uuid) -> Option<(Uuid, Option<String>)> {
+        let sess = self.terminal(id)?;
+        Some((sess.host_id?, sess.term.cwd_path()))
     }
 
     /// Hands the keyboard back to the terminal grid of session `id` once it shows.

@@ -140,7 +140,7 @@ pub fn header(s: &State, sess: &TerminalSession, ui: &Ui) -> El {
     if ui.wide && sess.host_id.is_some() {
         bar = bar.child(
             tool_button("term-files", &icons::FOLDER_OPEN, "Files on this host", false, ui)
-                .on_press_tx(move |s: &mut State, tx: &mut Tx| s.open_terminal_files(id, tx)),
+                .on_press(move |s: &mut State| s.open_terminal_files(id)),
         );
     }
     if !ui.wide {

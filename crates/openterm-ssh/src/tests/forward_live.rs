@@ -60,14 +60,14 @@ async fn live_remote_forward_roundtrip_refused_bind_and_stop() {
     timeout(Duration::from_secs(10), async {
         let target = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).await.unwrap();
         let mut rule = rule(ForwardKind::Remote, target.local_addr().unwrap().port());
-        let handle = spawn_port_forward(local_spec(), rule.clone())
+        let handle = spawn_port_forward(local_spec(), rule.clone(), None)
             .await
             .unwrap();
         let addr = (Ipv4Addr::LOCALHOST, handle.bound_port());
         let mut client = TcpStream::connect(addr).await.unwrap();
         let mut server = roundtrip(&mut client, &target).await;
         rule.bind_port = handle.bound_port();
-        let Err(error) = spawn_port_forward(local_spec(), rule.clone()).await else {
+        let Err(error) = spawn_port_forward(local_spec(), rule.clone(), None).await else {
             panic!("duplicate bind succeeded")
         };
         let message = error.to_string();
@@ -78,7 +78,7 @@ async fn live_remote_forward_roundtrip_refused_bind_and_stop() {
         handle.stop();
         assert_eq!(server.read(&mut [0; 1]).await.unwrap(), 0);
         assert_eq!(client.read(&mut [0; 1]).await.unwrap(), 0);
-        let rebound = spawn_port_forward(local_spec(), rule).await.unwrap();
+        let rebound = spawn_port_forward(local_spec(), rule, None).await.unwrap();
         assert_eq!(rebound.bound_port(), addr.1);
         let mut client = TcpStream::connect(addr).await.unwrap();
         let _server = roundtrip(&mut client, &target).await;
@@ -117,7 +117,7 @@ async fn live_forward_survives_target_refusal() {
                 .bind(SocketAddr::from((Ipv4Addr::LOCALHOST, 0)))
                 .unwrap();
             let port = target.local_addr().unwrap().port();
-            let handle = spawn_port_forward(local_spec(), rule(kind, port))
+            let handle = spawn_port_forward(local_spec(), rule(kind, port), None)
                 .await
                 .unwrap();
             let addr = (Ipv4Addr::LOCALHOST, handle.bound_port());

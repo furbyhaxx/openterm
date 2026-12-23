@@ -2,10 +2,10 @@ use chrono::Utc;
 use hobel::{FileDialogOptions, TextEdit, Tx};
 use hobel_icons as icons;
 use openterm_core::{KeyKind, SshKeyRecord};
+use openterm_ssh::{generate_keypair, import_key_pem, KeyImportError};
 use uuid::Uuid;
 
 use super::join_names;
-use super::ssh_seam::{self, ImportFailure};
 use crate::state::library_ui::{KeyDetail, KeyEditor, KeyMode, KEY_KINDS};
 use crate::state::overlays::{ActionSheet, Confirm, PickItem, Picker};
 use crate::state::pages::Page;
@@ -39,15 +39,17 @@ impl KeyJob {
     pub fn run(self) -> Result<SshKeyRecord, KeyFailure> {
         match self.mode {
             KeyMode::Generate => {
-                ssh_seam::generate_key(&self.label, self.kind).map_err(|e| KeyFailure::Other(e.to_string()))
+                generate_keypair(&self.label, self.kind)
+                    .map(|generated| generated.record)
+                    .map_err(|e| KeyFailure::Other(e.to_string()))
             }
-            KeyMode::Import => ssh_seam::import_key(&self.label, &self.pem, self.passphrase.as_deref()).map_err(
-                |e| match e {
-                    ImportFailure::PassphraseNeeded => KeyFailure::PassphraseNeeded,
-                    ImportFailure::WrongPassphrase => KeyFailure::WrongPassphrase,
-                    ImportFailure::Other(why) => KeyFailure::Other(why),
-                },
-            ),
+            KeyMode::Import => {
+                import_key_pem(&self.label, &self.pem, self.passphrase.as_deref()).map_err(|e| match e {
+                    KeyImportError::PassphraseNeeded => KeyFailure::PassphraseNeeded,
+                    KeyImportError::WrongPassphrase => KeyFailure::WrongPassphrase,
+                    KeyImportError::Unsupported(why) => KeyFailure::Other(why),
+                })
+            }
         }
     }
 }

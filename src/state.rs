@@ -8,6 +8,7 @@ pub mod lifecycle;
 pub mod notify;
 pub mod overlays;
 pub mod pages;
+pub mod questions;
 pub mod sftp_actions;
 pub mod sftp_demo;
 pub mod sftp_format;
@@ -78,6 +79,8 @@ pub struct State {
     pub active_forwards: Vec<ActiveForward>,
     pub host_editor: Option<HostEditorDraft>,
     pub host_key_prompt: Option<PendingHostKeyPrompt>,
+    /// Questions that wait for the prompt on screen.
+    pub questions: std::collections::VecDeque<questions::Question>,
     pub password_prompt: Option<PendingPasswordPrompt>,
     pub submitted_password: Option<SubmittedPassword>,
     /// Passwords typed at a prompt this run, by host, so reconnects and new tabs don't ask again.
@@ -133,6 +136,7 @@ impl Default for State {
             active_forwards: Vec::new(),
             host_editor: None,
             host_key_prompt: None,
+            questions: std::collections::VecDeque::new(),
             password_prompt: None,
             submitted_password: None,
             session_passwords: HashMap::new(),

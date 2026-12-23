@@ -1,10 +1,9 @@
 //! Installing a public key on a server.
 
 use hobel_icons as icons;
-use openterm_ssh::SshConnectSpec;
+use openterm_ssh::{deploy_public_key_with_events, DeployOutcome, SshConnectSpec, SshError};
 use uuid::Uuid;
 
-use super::ssh_seam::{self, DeployError, Deployed};
 use crate::state::library_ui::Deploy;
 use crate::state::overlays::{PickItem, Picker};
 use crate::state::State;
@@ -60,8 +59,9 @@ impl State {
         let (Some(rt), Some(handle)) = (self.rt.clone(), self.handle.clone()) else {
             return;
         };
+        let questions = self.connection_questions(host_id, key_id);
         rt.spawn(async move {
-            let result = ssh_seam::deploy_key(job.spec, job.public_key).await;
+            let result = deploy_public_key_with_events(&job.spec, &job.public_key, questions.as_ref()).await;
             handle.update_if(move |s, tx| {
                 s.finish_deploy(key_id, host_id, result);
                 tx.instant();
@@ -70,19 +70,22 @@ impl State {
         });
     }
 
-    pub fn finish_deploy(&mut self, key_id: Uuid, host_id: Uuid, result: Result<Deployed, DeployError>) {
+    pub fn finish_deploy(&mut self, key_id: Uuid, host_id: Uuid, result: Result<DeployOutcome, SshError>) {
         let host = self
             .vault
             .hosts
             .iter()
             .find(|h| h.id == host_id)
             .map_or_else(|| "the server".to_owned(), |h| h.label.clone());
+        if result.is_ok() {
+            self.accept_submitted_password(key_id);
+        }
         let outcome = match result {
-            Ok(Deployed::Added) => {
+            Ok(DeployOutcome::Added) => {
                 self.notify_success(format!("Key installed on {host}."));
                 Deploy::Added { host_id, host }
             }
-            Ok(Deployed::AlreadyThere) => Deploy::AlreadyThere { host_id, host },
+            Ok(DeployOutcome::AlreadyPresent) => Deploy::AlreadyThere { host_id, host },
             Err(e) => Deploy::Failed {
                 host,
                 reason: e.to_string(),

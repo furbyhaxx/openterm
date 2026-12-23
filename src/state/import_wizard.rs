@@ -17,7 +17,6 @@ use tokio::task::AbortHandle;
 use uuid::Uuid;
 
 use super::pages::Page;
-use super::types::PendingHostKeyPrompt;
 use super::{MainTab, State, VaultSection};
 
 /// `PendingHostKeyPrompt::session_id` of host key prompts raised by the wizard's connection.
@@ -416,11 +415,7 @@ impl State {
             while let Some(ev) = ev_rx.recv().await {
                 if let SshEvent::HostKeyPrompt { info, reply } = ev {
                     prompts.update_if(move |state, _| {
-                        state.host_key_prompt = Some(PendingHostKeyPrompt {
-                            session_id: WIZARD_PROMPT_ID,
-                            info,
-                            reply: Some(reply),
-                        });
+                        state.ask_host_key(WIZARD_PROMPT_ID, info, reply);
                         true
                     });
                 }
