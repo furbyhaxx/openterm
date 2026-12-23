@@ -15,6 +15,7 @@ mod surface;
 mod view_state;
 
 pub use fonts::register_fonts;
+pub use gestures::grid_key;
 pub use input::{on_ime, on_key_capture};
 pub use metrics::{MAX_FONT_SIZE, MIN_FONT_SIZE};
 pub use motion::{note_activity, on_focus, on_modifiers, poll};

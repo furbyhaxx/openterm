@@ -25,19 +25,6 @@ const HANGUP_SWITCH: &str = "hangup-switch";
 /// How long an attach this app just typed is believed before a probe may contradict it.
 const INTENT_TRUST: Duration = Duration::from_secs(6);
 
-/// A question or menu shown over the terminal.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum ZellijDialog {
-    /// Long-press menu of one tab.
-    TabMenu { tab_id: u64 },
-    /// Name entry for one tab.
-    RenameTab { tab_id: u64 },
-    /// Name entry for a session.
-    RenameSession { name: String },
-    /// Confirmation before a session is killed or, when `exited`, deleted.
-    ConfirmKill { name: String, exited: bool },
-}
-
 /// Bookkeeping of the Zellij link of one terminal session; nothing here is drawn directly.
 #[derive(Default)]
 pub struct ZellijLink {
@@ -84,7 +71,7 @@ fn first_line(text: &str) -> &str {
 }
 
 impl TerminalSession {
-    fn send_cmd(&self, command: SshCommand) -> bool {
+    pub(super) fn send_cmd(&self, command: SshCommand) -> bool {
         self.cmd_tx
             .as_ref()
             .is_some_and(|tx| tx.try_send(command).is_ok())
@@ -251,15 +238,7 @@ impl State {
             return;
         };
         if let Err(why) = sess.run_zellij(action) {
-            self.toast = Some(why);
-        }
-    }
-
-    /// Opens the session picker and refreshes its list.
-    pub fn open_zellij_picker(&mut self) {
-        self.zellij_picker_open = true;
-        if let Some(sess) = self.active_session_mut() {
-            sess.send_cmd(SshCommand::ProbeZellijSessions);
+            self.notify_error(why);
         }
     }
 
@@ -283,22 +262,22 @@ impl State {
     pub fn zellij_attach(&mut self, sid: Uuid, name: &str, create: bool) {
         let name = name.trim();
         if let Some(why) = invalid_session_name(name) {
-            self.toast = Some(why.into());
+            self.notify_error(why);
             return;
         }
         let Some(sess) = self.sessions.iter_mut().find(|s| s.id == sid) else {
             return;
         };
         if sess.cmd_tx.is_none() {
-            self.toast = Some("Not connected.".into());
+            self.notify_error("Not connected.");
             return;
         }
         if sess.zellij.active_session.as_deref() == Some(name) {
-            self.toast = Some(format!("Already attached to {name}."));
+            self.notify(format!("Already attached to {name}."));
             return;
         }
         if sess.zellij.pending_session.is_some() {
-            self.toast = Some("Still attaching, one moment.".into());
+            self.notify("Still attaching, one moment.");
             return;
         }
         let result = if let Some(current) = sess.zellij.active_session.clone() {
@@ -330,7 +309,7 @@ impl State {
             Ok(())
         };
         if let Err(why) = result {
-            self.toast = Some(why);
+            self.notify_error(why);
         }
     }
 
@@ -346,7 +325,7 @@ impl State {
             _ => sess.run_zellij(ZellijAction::Detach),
         };
         if let Err(why) = result {
-            self.toast = Some(why);
+            self.notify_error(why);
         }
     }
 
@@ -354,7 +333,7 @@ impl State {
     pub fn zellij_rename_tab(&mut self, sid: Uuid, tab_id: u64, name: &str) {
         let name = name.trim();
         if name.is_empty() {
-            self.toast = Some("Enter a tab name.".into());
+            self.notify_error("Enter a tab name.");
             return;
         }
         self.zellij_run(
@@ -373,7 +352,7 @@ impl State {
             return;
         };
         let Some(session) = sess.zellij.active_session.clone() else {
-            self.toast = Some("Not attached to a Zellij session.".into());
+            self.notify_error("Not attached to a Zellij session.");
             return;
         };
         let script = format!(
@@ -382,7 +361,7 @@ impl State {
             ZellijAction::MoveTab { right }.to_command(&session)
         );
         if let Err(why) = sess.run_zellij_script(script, "move tab") {
-            self.toast = Some(why);
+            self.notify_error(why);
         }
     }
 
@@ -390,14 +369,14 @@ impl State {
     pub fn zellij_rename_session(&mut self, sid: Uuid, old: &str, new: &str) {
         let new = new.trim();
         if let Some(why) = invalid_session_name(new) {
-            self.toast = Some(why.into());
+            self.notify_error(why);
             return;
         }
         let Some(sess) = self.sessions.iter_mut().find(|s| s.id == sid) else {
             return;
         };
         if let Err(why) = sess.run_zellij_in(old, ZellijAction::RenameSession(new.to_owned())) {
-            self.toast = Some(why);
+            self.notify_error(why);
         }
     }
 
@@ -417,7 +396,7 @@ impl State {
             return;
         };
         let Some(session) = sess.zellij.active_session.clone() else {
-            self.toast = Some("Not attached to a Zellij session.".into());
+            self.notify_error("Not attached to a Zellij session.");
             return;
         };
         let tab = sess
@@ -436,7 +415,7 @@ impl State {
             _ => focus,
         };
         if let Err(why) = sess.run_zellij_script(script, "focus pane") {
-            self.toast = Some(why);
+            self.notify_error(why);
         }
     }
 
@@ -450,7 +429,7 @@ impl State {
         let Some(sess) = self.sessions.iter_mut().find(|s| s.id == session_id) else {
             return false;
         };
-        let mut toast = None;
+        let mut toast: Option<(bool, String)> = None;
         let tab_before = sess.zellij.active_tab().map(|t| t.tab_id);
         match notice {
             ZellijNotice::Detected { version } => {
@@ -466,7 +445,7 @@ impl State {
             ZellijNotice::Absent => {
                 sess.zellij.detected = false;
                 if sess.zellij.pending_session.take().is_some() {
-                    toast = Some("Zellij is not installed on this host.".to_owned());
+                    toast = Some((true, "Zellij is not installed on this host.".to_owned()));
                 }
             }
             ZellijNotice::Sessions(list) => sess.zellij.sessions = list,
@@ -501,9 +480,9 @@ impl State {
                 sess.drop_attachment();
                 sess.request_attachment_probe(300);
                 toast = Some(match reason {
-                    EventsEnd::SessionGone => format!("Zellij session {session} ended."),
+                    EventsEnd::SessionGone => (false, format!("Zellij session {session} ended.")),
                     EventsEnd::Failed(why) => {
-                        format!("Zellij session {session}: {}", first_line(&why))
+                        (true, format!("Zellij session {session}: {}", first_line(&why)))
                     }
                 });
             }
@@ -525,14 +504,14 @@ impl State {
                 }
                 (HANGUP_SWITCH, Err(why)) => {
                     sess.zellij_link.switch_to = None;
-                    toast = Some(format!("Zellij switch failed: {}", first_line(&why)));
+                    toast = Some((true, format!("Zellij switch failed: {}", first_line(&why))));
                 }
                 (HANGUP_DETACH, Ok(_)) => {
                     sess.drop_attachment();
                     sess.request_attachment_probe(600);
                 }
                 (_, Err(why)) => {
-                    toast = Some(format!("Zellij {label}: {}", first_line(&why)));
+                    toast = Some((true, format!("Zellij {label}: {}", first_line(&why))));
                 }
                 (_, Ok(_)) => {
                     if SESSION_LABELS.contains(&label.as_str()) {
@@ -545,9 +524,12 @@ impl State {
         if let Some(tab_id) = tab_after.filter(|t| Some(*t) != tab_before) {
             tx.scroll_into_view_in("zj-tabs", format!("zj-tab/{tab_id}"));
         }
-        if toast.is_some() {
-            self.toast = toast;
+        match toast {
+            Some((true, text)) => self.notify_error(text),
+            Some((false, text)) => self.notify(text),
+            None => {}
         }
+        self.refresh_zellij_picker(session_id);
         true
     }
 }

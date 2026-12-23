@@ -36,8 +36,8 @@ fn phone_with(keys: Option<Vec<BarKey>>) -> Harness {
 }
 
 /// A harness built from the real app, so its `poll` timer hook runs.
-fn pointer_app() -> Harness {
-    app_with_input(false)
+fn touch_app() -> Harness {
+    app_with_input(true)
 }
 
 fn app_with_input(touch: bool) -> Harness {
@@ -78,6 +78,12 @@ impl Harness {
     fn stick_center(&self) -> (f32, f32) {
         let r = self.app.key(&format!("joystick-stick/{}", self.sid)).rect;
         (r[0] + r[2] / 2.0, r[1] + r[3] / 2.0)
+    }
+
+    /// One event of the finger (id 9) that works the stick.
+    fn finger(&mut self, phase: hobel::TouchPhase, x: f32, y: f32) {
+        self.app.runtime_mut().touch(9, phase, x, y, 0.0);
+        self.app.tick();
     }
 }
 
@@ -213,55 +219,71 @@ fn keys_of_the_bar_and_joystick_meet_the_touch_target_guidelines() {
 
 #[test]
 fn dragging_the_stick_sends_arrows_that_keep_repeating_while_held_and_stop_on_release() {
-    let mut h = pointer_app();
+    use hobel::TouchPhase::{Ended, Moved, Started};
+    let mut h = touch_app();
     let (cx, cy) = h.stick_center();
-    let rt = h.app.runtime_mut();
-    rt.pointer_move(cx, cy);
-    rt.pointer_down(cx, cy);
-    h.app.tick();
+    h.finger(Started, cx, cy);
     assert!(h.sent().is_empty(), "touching the middle sends nothing yet");
 
-    h.app.runtime_mut().pointer_move(cx + 40.0, cy);
-    h.app.tick();
+    h.finger(Moved, cx + 40.0, cy);
     assert_eq!(h.sent(), b"\x1b[C".to_vec(), "the first arrow fires at once");
 
     h.app.advance(1.0);
     let held = h.sent();
     assert!(held.len() >= 3 * 3 && held.chunks(3).all(|c| c == b"\x1b[C"), "keeps repeating: {held:?}");
 
-    h.app.runtime_mut().pointer_move(cx - 40.0, cy);
-    h.app.tick();
+    h.finger(Moved, cx - 40.0, cy);
     assert_eq!(h.sent(), b"\x1b[D".to_vec(), "turning the stick switches arrows at once");
 
-    let (x, y) = (cx - 40.0, cy);
-    h.app.runtime_mut().pointer_up(x, y);
+    h.finger(Ended, cx - 40.0, cy);
     h.app.advance(1.0);
     assert!(h.sent().is_empty(), "no arrows after release");
 }
 
 #[test]
 fn pushing_further_repeats_faster() {
-    let count_for = |reach: f32| {
-        let mut h = pointer_app();
+    use hobel::TouchPhase::{Moved, Started};
+    let count_for = |reach: f32, speed: u8| {
+        let mut h = touch_app();
+        h.edit(|s| s.vault.settings.arrow_gesture_speed = speed);
         let (cx, cy) = h.stick_center();
-        let rt = h.app.runtime_mut();
-        rt.pointer_move(cx, cy);
-        rt.pointer_down(cx, cy);
-        h.app.tick();
-        h.app.runtime_mut().pointer_move(cx, cy + reach);
-        h.app.tick();
+        h.finger(Started, cx, cy);
+        h.finger(Moved, cx, cy + reach);
         h.sent();
         h.app.advance(1.0);
         h.sent().len() / 3
     };
-    let (gentle, hard) = (count_for(40.0), count_for(60.0));
+    let (gentle, hard) = (count_for(40.0, 2), count_for(60.0, 2));
     assert!(gentle >= 1, "{gentle}");
     assert!(hard > gentle * 2, "gentle {gentle} vs hard {hard}");
 }
 
 #[test]
+fn the_repeat_speed_setting_scales_how_fast_a_held_direction_repeats() {
+    use hobel::TouchPhase::{Moved, Started};
+    let count_for = |speed: u8| {
+        let mut h = touch_app();
+        h.edit(|s| s.vault.settings.arrow_gesture_speed = speed);
+        let (cx, cy) = h.stick_center();
+        h.finger(Started, cx, cy);
+        h.finger(Moved, cx, cy + 50.0);
+        h.sent();
+        h.app.advance(1.0);
+        h.sent().len() / 3
+    };
+    let (slow, normal, fast) = (count_for(1), count_for(2), count_for(4));
+    assert!(slow < normal && normal < fast, "slow {slow}, normal {normal}, fast {fast}");
+}
+
+#[test]
+fn a_desktop_with_a_mouse_gets_no_joystick() {
+    let h = app_with_input(false);
+    assert!(h.app.find_key(&format!("joystick-stick/{}", h.sid)).is_none());
+}
+
+#[test]
 fn tapping_the_middle_sends_the_configured_key() {
-    let mut h = pointer_app();
+    let mut h = touch_app();
     let (cx, cy) = h.stick_center();
     h.app.tap_point(cx + 2.0, cy + 3.0);
     assert_eq!(h.sent(), b"\r".to_vec());
@@ -279,7 +301,7 @@ fn tapping_the_middle_sends_the_configured_key() {
 
 #[test]
 fn the_joystick_leaves_taps_outside_its_circle_to_the_terminal() {
-    let h = pointer_app();
+    let h = touch_app();
     let r = h.app.key(&format!("joystick-stick/{}", h.sid)).rect;
     let hit = |x: f32, y: f32| {
         h.app
@@ -297,7 +319,7 @@ fn the_joystick_leaves_taps_outside_its_circle_to_the_terminal() {
 
 #[test]
 fn dragging_the_grip_moves_the_joystick_and_remembers_the_spot() {
-    let mut h = pointer_app();
+    let mut h = touch_app();
     let before = h.app.state().vault.settings.keyboard.clone();
     let grip = h.app.key(&format!("joystick-grip/{}", h.sid)).rect;
     let (gx, gy) = (grip[0] + grip[2] / 2.0, grip[1] + grip[3] / 2.0);

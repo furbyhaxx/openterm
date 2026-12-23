@@ -628,6 +628,39 @@ impl OpenTerm {
         out.join("\n")
     }
 
+    /// All the text the terminal holds, scrollback included, one line per row (wrapped rows
+    /// joined) and without trailing blank lines.
+    pub fn all_text(&self) -> String {
+        let (first, last) = self.text_extent();
+        self.selection_text(first, last)
+    }
+
+    /// The shell's working directory as it last reported it (OSC 7), as a plain path.
+    pub fn cwd_path(&self) -> Option<String> {
+        let rest = self.cwd.as_deref()?.strip_prefix("file://")?;
+        let path = &rest[rest.find('/')?..];
+        let mut bytes = Vec::with_capacity(path.len());
+        let raw = path.as_bytes();
+        let mut i = 0;
+        while i < raw.len() {
+            let escaped = (raw[i] == b'%')
+                .then(|| raw.get(i + 1..i + 3))
+                .flatten()
+                .and_then(|h| u8::from_str_radix(std::str::from_utf8(h).ok()?, 16).ok());
+            match escaped {
+                Some(b) => {
+                    bytes.push(b);
+                    i += 3;
+                }
+                None => {
+                    bytes.push(raw[i]);
+                    i += 1;
+                }
+            }
+        }
+        String::from_utf8(bytes).ok().filter(|p| !p.is_empty())
+    }
+
     /// Text of the cells from `start` to `end` (inclusive, `(absolute line, column)` pairs in
     /// either order), one line per row and without trailing blanks. Rows the terminal wrapped
     /// join without a line break; wide characters count once.

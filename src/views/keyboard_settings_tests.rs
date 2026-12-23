@@ -13,6 +13,7 @@ fn settings_app() -> TestApp<State> {
     state.main_tab = MainTab::Settings;
     let mut app = TestApp::new((390.0, 4200.0), state, crate::views::view);
     app.runtime_mut().set_touch_controls(true);
+    app.runtime_mut().set_has_hardware_keyboard(false);
     app.settle();
     app
 }

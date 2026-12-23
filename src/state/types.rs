@@ -31,8 +31,6 @@ pub struct FormEdits {
     pub fwd_port: TextEdit,
     pub sync_path: TextEdit,
     pub sync_pass: TextEdit,
-    pub zellij_new_name: TextEdit,
-    pub zellij_rename: TextEdit,
     pub term_search: TextEdit,
     pub sftp_filter: TextEdit,
     pub sftp_new_dir: TextEdit,

@@ -333,13 +333,6 @@ pub fn active_modal(s: &State, p: &Palette) -> Option<El> {
         ));
     }
 
-    if let Some(dialog) = super::zellij_ui::zellij_dialog_modal(s, p) {
-        return Some(dialog);
-    }
-    if let Some(picker) = super::zellij_ui::zellij_picker_modal(s, p) {
-        return Some(picker);
-    }
-
     None
 }
 

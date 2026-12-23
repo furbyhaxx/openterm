@@ -84,7 +84,7 @@ pub fn build_terminal_surface(sess: &TerminalSession, state: &State, cx: &Cx<Sta
             s.request_paste(sess_id, pasted);
         })
         .on_press_tx(move |s: &mut State, tx: &mut Tx| gestures::tap(s, sess_id, metrics, tx))
-        .on_double_press_tx(move |s: &mut State, tx: &mut Tx| gestures::double_tap(s, sess_id, tx))
+        .on_double_press_tx(move |s: &mut State, tx: &mut Tx| gestures::double_tap(s, sess_id, touch_ui, tx))
         .on_secondary_press_local(move |s: &mut State, at, tx: &mut Tx| gestures::long_press(s, sess_id, metrics, at, tx))
         .on_pointer_move_local(move |s: &mut State, ev, tx: &mut Tx| gestures::hover(s, sess_id, metrics, ev, tx))
         .on_hover_change(move |s: &mut State, inside, tx: &mut Tx| {

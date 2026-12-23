@@ -316,12 +316,14 @@ impl State {
         }
     }
 
-    /// Closes the search bar of session `session_id` and clears its highlights.
-    pub fn terminal_search_close(&mut self, session_id: Uuid) {
+    /// Closes the search bar of session `session_id`, clears its highlights and gives the
+    /// keyboard back to the terminal.
+    pub fn terminal_search_close(&mut self, session_id: Uuid, tx: &mut Tx) {
         if let Some(sess) = self.sessions.iter_mut().find(|s| s.id == session_id) {
             sess.search_open = false;
             sess.term.search_clear();
         }
+        self.focus_terminal(session_id, tx);
     }
 }
 

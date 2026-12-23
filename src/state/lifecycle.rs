@@ -134,7 +134,6 @@ impl State {
     /// Keeps the status-bar icons readable on what is behind them.
     pub fn sync_system_bars(&self, tx: &mut Tx) {
         let icons = match self.vault.settings.appearance {
-            _ if self.terminal_under_bars.get() => SystemBarIcons::Light,
             AppearanceMode::Light => SystemBarIcons::Dark,
             AppearanceMode::Dark => SystemBarIcons::Light,
             AppearanceMode::System => SystemBarIcons::Auto,

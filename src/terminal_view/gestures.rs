@@ -61,13 +61,15 @@ pub fn tap(s: &mut State, id: Uuid, m: Metrics, tx: &mut Tx) {
         return;
     }
     let selecting = sess.view.selection.take().is_some();
-    if touch && !selecting && !sess.term.mouse_reporting() {
-        if let (Some(link), Some(cell)) = (link, cell) {
-            sess.view.link_menu = Some(LinkMenu { url: link.url, text: link.text, cell });
-            tx.haptic(Haptic::Selection);
-            tx.focus(grid_key(id), false);
-            return;
-        }
+    if touch
+        && !selecting
+        && !sess.term.mouse_reporting()
+        && let (Some(link), Some(cell)) = (link, cell)
+    {
+        sess.view.link_menu = Some(LinkMenu { url: link.url, text: link.text, cell });
+        tx.haptic(Haptic::Selection);
+        tx.focus(grid_key(id), false);
+        return;
     }
     if touch
         && sess.term.mouse_reporting()
@@ -84,8 +86,8 @@ pub fn tap(s: &mut State, id: Uuid, m: Metrics, tx: &mut Tx) {
 
 /// A double tap types Tab on touch; a double click on a pointer selects a word instead (see
 /// [`drag`]).
-pub fn double_tap(s: &mut State, id: Uuid, tx: &mut Tx) {
-    if !tx.touch_tap() || !s.vault.settings.double_tap_tab {
+pub fn double_tap(s: &mut State, id: Uuid, touch_ui: bool, tx: &mut Tx) {
+    if !touch_ui || !s.vault.settings.double_tap_tab {
         return;
     }
     if let Some(sess) = session(s, id) {

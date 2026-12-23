@@ -3,7 +3,7 @@ use hobel::test::TestApp;
 use openterm_ssh::SshCommand;
 use tokio::sync::mpsc;
 
-use crate::state::zellij_actions::ZellijDialog;
+use crate::state::overlays::Overlay;
 use crate::state::{KeyboardAddonTab, State};
 
 fn demo_state() -> (State, mpsc::Receiver<SshCommand>) {
@@ -79,16 +79,16 @@ fn long_pressing_a_tab_opens_its_menu_and_closing_goes_by_tab_id() {
     app.advance(0.7);
     app.runtime_mut().touch(7, TouchPhase::Ended, x, y, 0.8);
     app.settle();
-    assert_eq!(
-        app.state().zellij_dialog,
-        Some(ZellijDialog::TabMenu { tab_id: 1 })
+    assert!(
+        matches!(&app.state().overlay, Overlay::Actions(sheet) if sheet.title == "code"),
+        "the long press opens the menu of the tab"
     );
     assert!(
         scripts(&mut rx).is_empty(),
         "a long press must not also switch tabs"
     );
 
-    app.tap_key("zj-tab-close");
+    app.tap_key("action/Close tab");
     app.settle();
     assert_eq!(
         scripts(&mut rx),
@@ -97,31 +97,36 @@ fn long_pressing_a_tab_opens_its_menu_and_closing_goes_by_tab_id() {
             "close tab".to_owned()
         )]
     );
-    assert!(app.state().zellij_dialog.is_none());
+    assert!(!app.state().overlay.is_open());
 }
 
 #[test]
 fn the_picker_lists_sessions_and_creating_one_types_the_attach_into_the_shell() {
     let (mut app, mut rx) = demo_app();
+    let sid = app.state().sessions[0].id;
     mutate(&mut app, |state| {
         state.sessions[0].zellij.clear_attachment();
-        state.open_zellij_picker();
+        state.open_zellij_picker(sid);
     });
     for name in ["main", "deploy", "old-build"] {
         assert!(
-            app.find_key(&format!("zj-session/{name}")).is_some(),
+            app.find_key(&format!("pick/session:{name}")).is_some(),
             "row for {name}"
         );
     }
+
+    app.tap_key("pick/session:old-build");
+    app.settle();
     assert!(
-        app.find_text("Resurrect").is_some(),
+        app.find_key("action/Resurrect").is_some(),
         "an exited session is offered for resurrection"
     );
 
-    mutate(&mut app, |state| {
-        state.edits.zellij_new_name = hobel::TextEdit::new("ci")
-    });
-    app.tap_key("zj-create");
+    mutate(&mut app, |state| state.open_zellij_picker(sid));
+    app.tap_key("pick/new");
+    app.settle();
+    mutate(&mut app, |state| state.prompt_text = hobel::TextEdit::new("ci"));
+    app.tap_key("prompt-ok");
     app.settle();
     let typed: Vec<String> = std::iter::from_fn(|| rx.try_recv().ok())
         .filter_map(|c| match c {
@@ -130,15 +135,45 @@ fn the_picker_lists_sessions_and_creating_one_types_the_attach_into_the_shell() 
         })
         .collect();
     assert_eq!(typed, ["zellij attach --create ci\n"]);
-    assert!(!app.state().zellij_picker_open);
+    assert!(!app.state().overlay.is_open());
+}
+
+#[test]
+fn a_session_list_that_arrives_late_fills_the_open_picker() {
+    let (mut app, _rx) = demo_app();
+    let sid = app.state().sessions[0].id;
+    mutate(&mut app, |state| {
+        state.sessions[0].zellij.sessions.clear();
+        state.open_zellij_picker(sid);
+    });
+    assert!(app.find_key("pick/session:deploy").is_none());
+
+    mutate(&mut app, |state| {
+        state.handle_ssh_event(
+            sid,
+            openterm_ssh::SshEvent::Zellij(openterm_ssh::ZellijNotice::Sessions(vec![
+                openterm_zellij::ZellijSession {
+                    name: "deploy".into(),
+                    exited: false,
+                    created: None,
+                    clients: Some(1),
+                },
+            ])),
+            &mut hobel::Tx::default(),
+        );
+    });
+    assert!(app.find_key("pick/session:deploy").is_some());
 }
 
 #[test]
 fn killing_a_session_asks_first() {
     let (mut app, mut rx) = demo_app();
-    mutate(&mut app, State::open_zellij_picker);
+    let sid = app.state().sessions[0].id;
+    mutate(&mut app, |state| state.open_zellij_picker(sid));
     scripts(&mut rx);
-    app.tap_key("zj-kill/deploy");
+    app.tap_key("pick/session:deploy");
+    app.settle();
+    app.tap_key("action/Kill session");
     app.settle();
     assert!(
         scripts(&mut rx).is_empty(),
@@ -146,7 +181,7 @@ fn killing_a_session_asks_first() {
     );
     assert!(app.find_text("Kill deploy?").is_some());
 
-    app.tap_key("zj-kill-confirm");
+    app.tap_key("confirm-ok");
     app.settle();
     assert_eq!(
         scripts(&mut rx).first().map(|(s, _)| s.as_str()),
@@ -183,7 +218,6 @@ fn every_zellij_control_meets_the_touch_target_size() {
     let (mut app, _rx) = demo_tablet();
     mutate(&mut app, |state| {
         state.sessions[0].addon = KeyboardAddonTab::Zellij;
-        state.zellij_picker_open = true;
     });
     let issues: Vec<String> = app
         .a11y_issues()
