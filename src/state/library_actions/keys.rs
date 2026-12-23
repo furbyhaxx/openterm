@@ -1,7 +1,7 @@
 use chrono::Utc;
 use hobel::{FileDialogOptions, TextEdit, Tx};
 use hobel_icons as icons;
-use openterm_core::{KeyKind, SshKeyRecord, Tombstone};
+use openterm_core::{KeyKind, SshKeyRecord};
 use uuid::Uuid;
 
 use super::join_names;
@@ -335,11 +335,7 @@ impl State {
             login.key_id = None;
             login.updated_at = now;
         }
-        self.vault.tombstones.push(Tombstone {
-            kind: "key".into(),
-            id,
-            deleted_at: now,
-        });
+        self.vault.mark_deleted("key", id);
         self.persist_vault();
         self.pages.retain(|p| *p != Page::KeyDetail(id));
         self.notify(format!("Deleted “{}”.", key.label));
@@ -416,11 +412,13 @@ impl State {
             return;
         };
         let entry = self.vault.known_hosts.remove(pos);
+        self.vault.mark_deleted("known_host", id);
         self.persist_vault();
         let text = format!("Removed {}.", entry.host_pattern);
         self.notify_action(text, "Undo", move |s, _| {
             let at = pos.min(s.vault.known_hosts.len());
             s.vault.known_hosts.insert(at, entry.clone());
+            s.vault.unmark_deleted("known_host", id);
             s.persist_vault();
         });
     }

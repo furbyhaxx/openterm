@@ -1,6 +1,6 @@
 use chrono::Utc;
 use hobel_icons as icons;
-use openterm_core::{Identity, Tombstone};
+use openterm_core::Identity;
 use uuid::Uuid;
 
 use crate::state::library_ui::LoginEditor;
@@ -100,11 +100,7 @@ impl State {
             host.updated_at = now;
             users.push(host.id);
         }
-        self.vault.tombstones.push(Tombstone {
-            kind: "identity".into(),
-            id,
-            deleted_at: now,
-        });
+        self.vault.mark_deleted("identity", id);
         self.persist_vault();
         self.pages.retain(|p| *p != Page::LoginEditor(Some(id)));
         let text = format!("Deleted login “{}”.", login.label);
@@ -113,7 +109,7 @@ impl State {
             login.updated_at = Utc::now();
             let at = pos.min(s.vault.identities.len());
             s.vault.identities.insert(at, login);
-            s.vault.tombstones.retain(|t| !(t.kind == "identity" && t.id == id));
+            s.vault.unmark_deleted("identity", id);
             for host in s.vault.hosts.iter_mut().filter(|h| users.contains(&h.id)) {
                 host.identity_id = Some(id);
                 host.updated_at = Utc::now();

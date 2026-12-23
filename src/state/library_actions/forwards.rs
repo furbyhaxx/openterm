@@ -1,6 +1,6 @@
 use chrono::Utc;
 use hobel_icons as icons;
-use openterm_core::{ForwardKind, PortForwardRule, Tombstone};
+use openterm_core::{ForwardKind, PortForwardRule};
 use uuid::Uuid;
 
 use crate::state::library_ui::{kind_name, ForwardEditor, ForwardState};
@@ -102,11 +102,7 @@ impl State {
         self.stop_port_forward(rule_id);
         self.active_forwards.retain(|f| f.rule.id != rule_id);
         let rule = self.vault.port_forwards.remove(pos);
-        self.vault.tombstones.push(Tombstone {
-            kind: "forward".into(),
-            id: rule_id,
-            deleted_at: Utc::now(),
-        });
+        self.vault.mark_deleted("forward", rule_id);
         self.persist_vault();
         if self.page() == Some(Page::ForwardEditor) && self.library.forwards.editor.existing == Some(rule_id) {
             self.close_page();
@@ -117,7 +113,7 @@ impl State {
             rule.updated_at = Utc::now();
             let at = pos.min(s.vault.port_forwards.len());
             s.vault.port_forwards.insert(at, rule);
-            s.vault.tombstones.retain(|t| !(t.kind == "forward" && t.id == rule_id));
+            s.vault.unmark_deleted("forward", rule_id);
             s.persist_vault();
         });
     }

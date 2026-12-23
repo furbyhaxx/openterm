@@ -4,7 +4,7 @@ use std::fmt;
 use chrono::Utc;
 use hobel::TextEdit;
 use hobel_icons as icons;
-use openterm_core::{extract_variables, render_snippet, Snippet, Tombstone};
+use openterm_core::{extract_variables, render_snippet, Snippet};
 use uuid::Uuid;
 
 use crate::state::library_ui::{first_line, SnippetEditor, SnippetMode, SnippetPrompt};
@@ -133,11 +133,7 @@ impl State {
             return;
         };
         let snippet = self.vault.snippets.remove(pos);
-        self.vault.tombstones.push(Tombstone {
-            kind: "snippet".into(),
-            id,
-            deleted_at: Utc::now(),
-        });
+        self.vault.mark_deleted("snippet", id);
         self.persist_vault();
         if self.page() == Some(Page::SnippetEditor) && self.library.snippets.editor.existing == Some(id) {
             self.close_page();
@@ -148,7 +144,7 @@ impl State {
             snippet.updated_at = Utc::now();
             let at = pos.min(s.vault.snippets.len());
             s.vault.snippets.insert(at, snippet);
-            s.vault.tombstones.retain(|t| !(t.kind == "snippet" && t.id == id));
+            s.vault.unmark_deleted("snippet", id);
             s.persist_vault();
         });
     }

@@ -1,6 +1,6 @@
 use chrono::Utc;
 use hobel::Tx;
-use openterm_core::{Identity, KnownHostEntry, SshKeyRecord};
+use openterm_core::{merge_vaults, Identity, KnownHostEntry, SshKeyRecord};
 use uuid::Uuid;
 
 use super::{said, state_with_hosts, undo};
@@ -162,8 +162,11 @@ fn removing_a_known_host_can_be_undone_in_place() {
     }
     let b = s.vault.known_hosts[1].id;
 
+    let other_device = s.vault.clone();
     s.remove_known_host(b);
     assert_eq!(s.vault.known_hosts.len(), 2);
+    let (synced, _) = merge_vaults(&s.vault, &other_device, true);
+    assert_eq!(synced.known_hosts.len(), 2, "a sync must not bring it back");
 
     undo(&mut s);
     let names: Vec<_> = s.vault.known_hosts.iter().map(|k| k.host_pattern.as_str()).collect();

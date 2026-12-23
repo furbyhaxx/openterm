@@ -257,6 +257,9 @@ pub fn merge_vaults(local: &Vault, remote: &Vault, include_secrets: bool) -> (Va
 
     let mut known_map: HashMap<(String, String), crate::KnownHostEntry> = HashMap::new();
     for kh in local.known_hosts.iter().chain(remote.known_hosts.iter()) {
+        if is_deleted(&tomb_map, "known_host", kh.id, kh.trusted_at) {
+            continue;
+        }
         known_map
             .entry((kh.host_pattern.clone(), kh.algorithm.clone()))
             .and_modify(|existing| {

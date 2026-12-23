@@ -34,6 +34,22 @@ pub struct Vault {
     pub tombstones: Vec<Tombstone>,
 }
 
+impl Vault {
+    /// Records a delete so that a sync removes the record on other devices as well.
+    pub fn mark_deleted(&mut self, kind: &str, id: Uuid) {
+        self.tombstones.push(Tombstone {
+            kind: kind.into(),
+            id,
+            deleted_at: Utc::now(),
+        });
+    }
+
+    /// Takes back [`Vault::mark_deleted`] after an undo.
+    pub fn unmark_deleted(&mut self, kind: &str, id: Uuid) {
+        self.tombstones.retain(|t| !(t.kind == kind && t.id == id));
+    }
+}
+
 impl Default for Vault {
     fn default() -> Self {
         Self {
