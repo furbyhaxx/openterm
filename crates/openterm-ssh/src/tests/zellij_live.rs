@@ -11,7 +11,7 @@ use openterm_zellij::{
 use tokio::sync::mpsc;
 use uuid::Uuid;
 
-use super::tests::local_spec;
+use super::connect::local_spec;
 use crate::zellij::{EventsEnd, ZellijNotice};
 use crate::{SshCommand, SshEvent, connect_and_run_pty, exec_capture};
 

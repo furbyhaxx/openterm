@@ -53,7 +53,10 @@ pub fn section_screen(
         SECTIONS.iter().fold(chips, |r, &(section, name, glyph)| {
             r.child(
                 chip(format!("vsec/{name}"), Some(glyph), name, s.vault_section == section, ui)
-                    .on_press(move |s: &mut State| s.vault_section = section),
+                    .on_press_tx(move |s: &mut State, tx| {
+                        s.vault_section = section;
+                        tx.scroll_into_view_in("vault-sections", format!("vsec/{name}"));
+                    }),
             )
         })
     });

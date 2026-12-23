@@ -129,20 +129,6 @@ pub async fn discover_lan(tx: mpsc::Sender<LanHost>, cancel: CancellationToken) 
     total
 }
 
-/// Scans `<prefix>.1`..`<prefix>.254` on TCP port `port` (for example `10.0.55`) and returns the
-/// addresses that run an SSH server.
-pub async fn scan_subnet_ssh(prefix: &str, port: u16) -> Vec<String> {
-    let addrs: Vec<Ipv4Addr> = (1u8..=254).filter_map(|n| format!("{prefix}.{n}").parse().ok()).collect();
-    let mut found: Vec<Ipv4Addr> = stream::iter(addrs)
-        .map(|addr| probe(addr, port))
-        .buffer_unordered(CONCURRENCY)
-        .filter_map(|host| async move { host.map(|h| h.addr) })
-        .collect()
-        .await;
-    found.sort_unstable();
-    found.into_iter().map(|a| a.to_string()).collect()
-}
-
 /// A host counts when it accepts the connection and greets with an SSH banner, which keeps a
 /// router that accepts every port from filling the list.
 async fn probe(addr: Ipv4Addr, port: u16) -> Option<LanHost> {

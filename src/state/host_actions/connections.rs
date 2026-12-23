@@ -8,6 +8,11 @@ use crate::state::overlays::Confirm;
 use crate::state::State;
 
 impl State {
+    /// Terminals, file tabs and forwards the Connections tab lists.
+    pub fn open_connections(&self) -> usize {
+        self.sessions.len() + self.sftp_tabs.len() + self.active_forwards.len()
+    }
+
     /// Closes a file tab. Running transfers stop with it, so that asks first.
     pub fn ask_close_files_tab(&mut self, tab_id: Uuid) {
         let moving = self

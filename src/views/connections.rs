@@ -18,8 +18,7 @@ use crate::views::vault::search::search_field;
 const RECENT_HOSTS: usize = 5;
 
 pub fn connections_screen(s: &State, ui: &Ui) -> El {
-    let open = s.sessions.len() + s.sftp_tabs.len() + s.active_forwards.len();
-    let detail = match open {
+    let detail = match s.open_connections() {
         0 => None,
         n => Some(format!("{n} open")),
     };

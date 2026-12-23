@@ -28,9 +28,6 @@ pub fn spec() -> AppSpec<State> {
 /// App-wide timer hook. Each feature with a timer chains its own poll here; the result says
 /// whether any of them changed what the view shows.
 fn poll(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
-    if let Some(text) = s.toast.take() {
-        s.notify(text);
-    }
     let notices = s.notices.poll(clock, tx);
     s.sync_system_bars(tx);
     let terminal = terminal_view::poll(s, clock, tx);

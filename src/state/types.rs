@@ -1,13 +1,13 @@
 use std::collections::HashMap;
 
 use chrono::{DateTime, Utc};
-use hobel::Pixels;
+use hobel::{Pixels, TextEdit};
 use openterm_core::{KnownHostEntry, PortForwardRule};
 use openterm_ssh::{HostKeyPromptInfo, HostKeyVerdict, PasswordPromptInfo, SshCommand};
 use openterm_term::{KeyModState, OpenTerm};
 use openterm_zellij::ZellijState;
 use tokio::sync::{mpsc, oneshot};
-use hobel::TextEdit;
+use uuid::Uuid;
 
 use super::zellij_actions::ZellijLink;
 use crate::terminal_view::TerminalViewState;
@@ -20,12 +20,9 @@ pub use key_input::*;
 pub struct FormEdits {
     pub term_search: TextEdit,
     pub sftp_filter: TextEdit,
-    pub sftp_new_dir: TextEdit,
-    pub sftp_rename: TextEdit,
     pub sftp_editor: TextEdit,
     pub password_prompt: TextEdit,
 }
-use uuid::Uuid;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum MainTab {

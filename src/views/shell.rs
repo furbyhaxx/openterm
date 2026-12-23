@@ -188,10 +188,6 @@ fn nav_item(item: &NavItem, ui: &Ui) -> El {
         )
 }
 
-fn open_connections(s: &State) -> usize {
-    s.sessions.len() + s.sftp_tabs.len()
-}
-
 fn bottom_nav(s: &State, safe_bottom: f32, ui: &Ui) -> El {
     let on_connections = matches!(s.main_tab, MainTab::Connections | MainTab::Sftp);
     let items = [
@@ -202,7 +198,7 @@ fn bottom_nav(s: &State, safe_bottom: f32, ui: &Ui) -> El {
             "Connections",
             &icons::TERMINAL,
             on_connections,
-            open_connections(s),
+            s.open_connections(),
         ),
         (
             MainTab::Settings,
@@ -412,7 +408,7 @@ fn rail(s: &State, ui: &Ui) -> El {
         (VaultSection::Logs, "rail/Logs", "Logs", &icons::HISTORY),
     ];
     let tabs = [
-        (MainTab::Connections, "rail/Connections", "Connect", &icons::TERMINAL, open_connections(s)),
+        (MainTab::Connections, "rail/Connections", "Connect", &icons::TERMINAL, s.open_connections()),
         (MainTab::Sftp, "rail/SFTP", "Files", &icons::FOLDER, 0),
         (MainTab::Settings, "rail/Settings", "Settings", &icons::SETTINGS, 0),
     ];
