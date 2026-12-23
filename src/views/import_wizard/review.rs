@@ -6,14 +6,14 @@ use openterm_core::MergeReport;
 
 use crate::state::import_wizard::{ImportWizard, LoginAuth, WizardSource};
 use crate::state::State;
-use crate::theme::{hexa, Palette};
+use crate::theme::Ui;
 use crate::views::ui::ts;
 
 use super::widgets::{button, card, check_row, enable, section, Tone};
 
 const MAX_HOST_NAMES: usize = 4;
 
-pub(super) fn review_step(s: &State, w: &ImportWizard, p: &Palette) -> (El, Option<El>) {
+pub(super) fn review_step(s: &State, w: &ImportWizard, ui: &Ui) -> (El, Option<El>) {
     let Some(review) = &w.review else {
         return (col(), None);
     };
@@ -21,7 +21,7 @@ pub(super) fn review_step(s: &State, w: &ImportWizard, p: &Palette) -> (El, Opti
     let choice = &review.choice;
     let mut body = col().w_full().gap(12.0);
 
-    let mut items = card(p).gap(2.0);
+    let mut items = card(ui).gap(2.0);
     let mut any_row = false;
     if !sum.hosts.is_empty() {
         any_row = true;
@@ -34,7 +34,7 @@ pub(super) fn review_step(s: &State, w: &ImportWizard, p: &Palette) -> (El, Opti
             choice.hosts,
             &counted(sum.hosts.len(), "new host", "new hosts"),
             Some(detail),
-            p,
+            ui,
             |s| s.wizard_review_edit(|r| r.choice.hosts = !r.choice.hosts),
         ));
     }
@@ -45,7 +45,7 @@ pub(super) fn review_step(s: &State, w: &ImportWizard, p: &Palette) -> (El, Opti
             choice.forwards,
             &counted(sum.forwards, "port forward", "port forwards"),
             None,
-            p,
+            ui,
             |s| s.wizard_review_edit(|r| r.choice.forwards = !r.choice.forwards),
         ));
     }
@@ -60,7 +60,7 @@ pub(super) fn review_step(s: &State, w: &ImportWizard, p: &Palette) -> (El, Opti
             choice.known_hosts,
             &counted(sum.known_hosts, "trusted host key", "trusted host keys"),
             Some(detail).filter(|d| !d.is_empty()),
-            p,
+            ui,
             |s| s.wizard_review_edit(|r| r.choice.known_hosts = !r.choice.known_hosts),
         ));
     }
@@ -75,7 +75,7 @@ pub(super) fn review_step(s: &State, w: &ImportWizard, p: &Palette) -> (El, Opti
             choice.keys,
             &counted(sum.keys.len(), "private key", "private keys"),
             Some(detail),
-            p,
+            ui,
             |s| s.wizard_review_edit(|r| r.choice.keys = !r.choice.keys),
         ));
     }
@@ -86,7 +86,7 @@ pub(super) fn review_step(s: &State, w: &ImportWizard, p: &Palette) -> (El, Opti
             choice.vaults.get(i).copied().unwrap_or(false),
             &format!("Vault {label}"),
             Some(merge_detail(report)),
-            p,
+            ui,
             move |s| s.wizard_review_edit(|r| {
                 if let Some(v) = r.choice.vaults.get_mut(i) {
                     *v = !*v;
@@ -100,23 +100,23 @@ pub(super) fn review_step(s: &State, w: &ImportWizard, p: &Palette) -> (El, Opti
             choice.include_secrets,
             "Include saved keys and passwords",
             Some("From the vault bundle".into()),
-            p,
+            ui,
             |s| s.wizard_review_edit(|r| r.choice.include_secrets = !r.choice.include_secrets),
         ));
     }
     if any_row {
-        body = body.child(section("WILL BE ADDED", p)).child(items);
+        body = body.child(section("WILL BE ADDED", ui)).child(items);
     } else {
         body = body.child(
-            card(p)
-                .child(text("Nothing new to add").font(ts(15.0, 700.0)).color(p.text))
+            card(ui)
+                .child(text("Nothing new to add").font(ts(15.0, 700.0)).color(ui.text))
                 .child(
                     text(format!(
                         "Everything you picked is already in your vault ({} hosts, {} keys).",
                         sum.hosts_existing, sum.keys_existing
                     ))
                     .font(ts(13.5, 400.0))
-                    .color(p.text_muted)
+                    .color(ui.text_muted)
                     .wrap(),
                 ),
         );
@@ -127,8 +127,8 @@ pub(super) fn review_step(s: &State, w: &ImportWizard, p: &Palette) -> (El, Opti
             .sync_path
             .clone()
             .unwrap_or_else(|| s.vault.sync.remote_path.clone());
-        body = body.child(section("THIS SERVER", p)).child(
-            card(p)
+        body = body.child(section("THIS SERVER", ui)).child(
+            card(ui)
                 .gap(2.0)
                 .child(check_row(
                     "iw-rv-save-host",
@@ -138,7 +138,7 @@ pub(super) fn review_step(s: &State, w: &ImportWizard, p: &Palette) -> (El, Opti
                         LoginAuth::Key { .. } => "Open a terminal or SFTP there; keeps the key you signed in with".to_owned(),
                         _ => "So you can open a terminal or SFTP there".to_owned(),
                     }),
-                    p,
+                    ui,
                     |s| s.wizard_review_edit(|r| {
                         r.save_server = !r.save_server;
                         if !r.save_server {
@@ -151,7 +151,7 @@ pub(super) fn review_step(s: &State, w: &ImportWizard, p: &Palette) -> (El, Opti
                     review.use_as_sync && review.save_server,
                     "Use it to sync your vault",
                     Some(format!("Encrypted bundle at ~/{sync_path}")),
-                    p,
+                    ui,
                     |s| s.wizard_review_edit(|r| {
                         r.use_as_sync = !r.use_as_sync;
                         if r.use_as_sync {
@@ -170,11 +170,11 @@ pub(super) fn review_step(s: &State, w: &ImportWizard, p: &Palette) -> (El, Opti
         n => format!("Import {n} items"),
     };
     let ready = review.selected_total > 0 || extra > 0;
-    let go = button("iw-import", &label, Tone::Primary, p).grow(1.0);
+    let go = button("iw-import", &label, Tone::Primary, ui).grow(1.0);
     let footer = row()
         .w_full()
         .gap(10.0)
-        .child(button("iw-back-3", "Back", Tone::Secondary, p).on_press(|s: &mut State| s.wizard_back()))
+        .child(button("iw-back-3", "Back", Tone::Neutral, ui).on_press(|s: &mut State| s.wizard_back()))
         .child(enable(go, ready, |s| s.wizard_commit()));
     (body, Some(footer))
 }
@@ -216,7 +216,7 @@ pub(super) fn merge_detail(r: &MergeReport) -> String {
 }
 
 
-pub(super) fn done_step(w: &ImportWizard, p: &Palette) -> (El, Option<El>) {
+pub(super) fn done_step(w: &ImportWizard, ui: &Ui) -> (El, Option<El>) {
     let mut lines = col().w_full().gap(6.0);
     if let Some(sum) = &w.done {
         let counts = [
@@ -236,22 +236,22 @@ pub(super) fn done_step(w: &ImportWizard, p: &Palette) -> (El, Option<El>) {
                 .map(|(label, r)| format!("Vault {label}: {}", merge_detail(r))),
         );
         for b in bullets {
-            lines = lines.child(text(format!("• {b}")).font(ts(14.5, 500.0)).color(p.text).wrap());
+            lines = lines.child(text(format!("• {b}")).font(ts(14.5, 500.0)).color(ui.text).wrap());
         }
         if sum.total() == 0 && w.done_notes.is_empty() {
             lines = lines.child(
                 text("Nothing new was added; everything was already in your vault.")
                     .font(ts(14.5, 500.0))
-                    .color(p.text_muted)
+                    .color(ui.text_muted)
                     .wrap(),
             );
         }
     }
     for n in &w.done_notes {
-        lines = lines.child(text(format!("• {n}")).font(ts(14.5, 500.0)).color(p.text).wrap());
+        lines = lines.child(text(format!("• {n}")).font(ts(14.5, 500.0)).color(ui.text).wrap());
     }
 
-    let body = card(p)
+    let body = card(ui)
         .key("iw-done")
         .gap(14.0)
         .child(
@@ -261,22 +261,22 @@ pub(super) fn done_step(w: &ImportWizard, p: &Palette) -> (El, Option<El>) {
                 .child(
                     el().size(44.0, 44.0)
                         .radius(22.0)
-                        .fill(hexa(0x25B478, 40))
+                        .fill(ui.success_soft)
                         .center()
-                        .child(icon(&glyphs::CHECK, 22.0).color(p.success)),
+                        .child(icon(&glyphs::CHECK, 22.0).color(ui.success)),
                 )
-                .child(text("Everything you picked is in").font(ts(17.0, 700.0)).color(p.text).wrap()),
+                .child(text("Everything you picked is in").font(ts(17.0, 700.0)).color(ui.text).wrap()),
         )
         .child(lines);
     let footer = row()
         .w_full()
         .gap(10.0)
         .child(
-            button("iw-more", "Import more", Tone::Secondary, p)
+            button("iw-more", "Import more", Tone::Neutral, ui)
                 .on_press(|s: &mut State| s.open_import_wizard(WizardSource::Server)),
         )
         .child(
-            button("iw-finish", "Open vault", Tone::Primary, p)
+            button("iw-finish", "Open vault", Tone::Primary, ui)
                 .grow(1.0)
                 .on_press(|s: &mut State| s.wizard_finish()),
         );

@@ -22,7 +22,7 @@ use crate::platform::CRED_SERVICE;
 const VAULT_FILE: &str = "vault.otv";
 const BACKUP_FILE: &str = "vault.otv.bak";
 const LEGACY_FILE: &str = "vault.json";
-const KEY_FILE: &str = "device.key";
+pub(crate) const KEY_FILE: &str = "device.key";
 const LOCAL_FILE: &str = "local.json";
 const LOG_DIR: &str = "logs";
 const CRED_DEVICE_KEY: &str = "device_key";

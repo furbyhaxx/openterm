@@ -289,6 +289,16 @@ impl State {
         }
     }
 
+    /// Opens the wizard on the Select step, as if a connection to `login` had just found `found`.
+    pub(crate) fn open_wizard_with(&mut self, login: ServerLogin, found: RemoteDiscovery) {
+        self.import_wizard.reset();
+        self.import_wizard.server_label = format!("{}@{}", login.user, login.host);
+        self.import_wizard.login = Some(login);
+        self.open_page(Page::ImportWizard);
+        let attempt = self.import_wizard.attempt;
+        self.wizard_discovered(attempt, Ok(found));
+    }
+
     pub fn import_wizard_open(&self) -> bool {
         self.pages.contains(&Page::ImportWizard)
     }
@@ -531,7 +541,7 @@ impl State {
 
     /// Discovery finished (or failed) for the connection started as `attempt`.
     pub fn wizard_discovered(&mut self, attempt: u64, result: Result<RemoteDiscovery, String>) {
-        let saved_pass = self.sync_draft.passphrase.clone();
+        let saved_pass = self.settings_ui.sync.applied_passphrase.clone();
         if attempt != self.import_wizard.attempt || !self.import_wizard_open() {
             return;
         }
@@ -779,11 +789,10 @@ impl State {
             if let Some(path) = &review.sync_path {
                 self.vault.sync.remote_path = path.clone();
             }
-            self.edits.sync_path = TextEdit::new(&self.vault.sync.remote_path);
+            self.settings_ui.sync.path = TextEdit::new(&self.vault.sync.remote_path);
             let pass = self.import_wizard.vault_pass.text.clone();
             if !review.source.vaults.is_empty() && !pass.is_empty() {
-                self.edits.sync_pass = TextEdit::new(&pass);
-                self.sync_draft.passphrase = pass.clone();
+                self.settings_ui.sync.load_passphrase(pass.clone());
                 if !self.demo_scene {
                     crate::platform::store_sync_passphrase_in_background(pass);
                 }

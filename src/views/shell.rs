@@ -123,17 +123,12 @@ fn main_content(s: &State, ui: &Ui) -> El {
     )
 }
 
-fn update_banner(s: &State, ui: &Ui) -> Option<El> {
-    let (release, _) = s.updater.ready_release()?;
-    Some(super::modals::update_banner(&release.version, ui))
-}
-
 fn phone_shell(s: &State, ui: &Ui) -> El {
     col()
         .w_full()
         .h_full()
         .min_h(0.0)
-        .children(update_banner(s, ui))
+        .children(super::modals::update_banner(s, ui))
         .child(main_content(s, ui))
 }
 
@@ -242,7 +237,7 @@ fn wide_shell(s: &State, cx: &mut Cx<State>, ui: &Ui) -> El {
         .h_full()
         .min_h(0.0)
         .child(session_tabs(s, ui))
-        .children(update_banner(s, ui));
+        .children(super::modals::update_banner(s, ui));
     if s.page().is_none() && s.active_session.is_some() {
         shell = shell.child(
             col()

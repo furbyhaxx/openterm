@@ -1,192 +1,207 @@
-use hobel::{col, el, row, text, El};
-use openterm_core::merge_vaults;
+//! Sync: keeps the vault in step with an encrypted file on a server the user owns. Before it is
+//! set up the section is a three-field form; afterwards it shows how the last run went.
 
-use crate::state::import_wizard::WizardSource;
+use hobel::{col, row, text, El};
+use hobel_icons as icons;
+
+use crate::state::settings_ui::{passphrase_strength, Strength, SyncStatus, MIN_PASSPHRASE};
 use crate::state::State;
-use crate::theme::Palette;
-use crate::views::ui::{mono, single_input, ts};
+use crate::theme::Ui;
+use crate::views::settings::{ago, block, block_with_note};
+use crate::views::ui::{
+    button, callout, card, enabled, form_field, group, icon_el, list_row, pick_field, section_label, spinner, switch_row,
+    ts, BadgeTone, Tone,
+};
 
-/// Height of the buttons and input boxes in this section.
-const TOUCH: f32 = 48.0;
+pub fn section(s: &State, ui: &Ui) -> Vec<El> {
+    if s.vault.sync.enabled {
+        set_up(s, ui)
+    } else {
+        first_time(s, ui)
+    }
+}
 
-pub fn sync_section(s: &State, p: &Palette) -> El {
-    let mut wrap = col()
-        .key("sync-section")
-        .w_full()
-        .padding(16.0)
-        .radius(16.0)
-        .fill(p.surface)
-        .border(1.0, p.border_subtle)
-        .gap(12.0)
-        .child(text("SSH Sync & Portability").font(ts(15.0, 700.0)).color(p.text))
-        .child(
-            text("No cloud account required. Sync an encrypted OTV1 vault over SFTP to any host you own, or bring hosts, keys and vaults over from a server.")
-                .font(ts(13.0, 400.0))
-                .color(p.text_muted)
+/// The three fields every sync needs.
+fn form(s: &State, ui: &Ui, saved: bool) -> El {
+    let sync = &s.settings_ui.sync;
+    let errors = &sync.errors;
+    let host = s.sync_host();
+    let host_text = host.map_or_else(|| "Choose a server".to_owned(), |h| h.label.clone());
+    let mut server = col().w_full().gap(6.0).child(
+        pick_field("sync-host", "Server", host_text, Some(&icons::SERVER), ui)
+            .on_press(|s: &mut State| s.open_sync_host_picker()),
+    );
+    if let Some(e) = &errors.host {
+        server = server.child(text(e.clone()).font(ts(12.5, 400.0)).color(ui.danger).wrap());
+    } else if s.vault.sync.remote_host_id.is_some() && host.is_none() {
+        server = server.child(
+            text("That server was removed from your hosts. Choose another.")
+                .font(ts(12.5, 400.0))
+                .color(ui.danger)
                 .wrap(),
         );
-
-    if !s.vault.hosts.is_empty() {
-        let mut host_chips = row().w_full().gap(8.0).scroll_x();
-        for h in &s.vault.hosts {
-            let hid = h.id;
-            let active = s.vault.sync.remote_host_id == Some(hid);
-            host_chips = host_chips.child(
-                row()
-                    .key(format!("sync-host/{hid}"))
-                    .shrink()
-                    .min_h(44.0)
-                    .px(14.0)
-                    .radius(22.0)
-                    .items_center()
-                    .fill(if active { p.accent } else { p.bg })
-                    .border(1.0, if active { p.accent } else { p.border_subtle })
-                    .label(format!("Sync host {}", h.label))
-                    .on_press(move |st: &mut State| {
-                        st.vault.sync.remote_host_id = Some(hid);
-                        st.persist_vault();
-                    })
-                    .child(
-                        text(h.label.clone())
-                            .font(ts(13.5, 600.0))
-                            .color(if active { p.accent_text } else { p.text_muted }),
-                    ),
-            );
+    }
+    let typed = &sync.passphrase.text;
+    let hint = match passphrase_strength(typed) {
+        _ if saved && *typed == sync.applied_passphrase => {
+            "Saved on this device. Every device that syncs needs the same passphrase.".to_owned()
         }
-        wrap = wrap
-            .child(text("Sync host").font(ts(12.0, 700.0)).color(p.text_subtle))
-            .child(host_chips);
-    }
-
-    wrap = wrap
-        .child(input_box(single_input(
-            "sync-remote-path",
-            &s.edits.sync_path,
-            ".config/openterm/vault.openterm.enc",
-            p,
-            false,
-            |st| &mut st.edits.sync_path,
-        ), p))
-        .child(input_box(single_input(
-            "sync-passphrase",
-            &s.edits.sync_pass,
-            "Vault encryption passphrase",
-            p,
-            true,
-            |st| &mut st.edits.sync_pass,
-        ), p))
+        Strength::Empty => format!(
+            "Use at least {MIN_PASSPHRASE} characters. This passphrase is the only thing that protects the synced file, so longer is better."
+        ),
+        Strength::TooShort => format!("Too short: use at least {MIN_PASSPHRASE} characters."),
+        Strength::Fair => "Fine. Twelve or more characters, or a few random words, are much harder to guess.".to_owned(),
+        Strength::Strong => "Strong.".to_owned(),
+    };
+    card(ui)
+        .gap(16.0)
+        .child(server)
         .child(
-            action("sync-now-btn", if s.sync_draft.busy { "Syncing..." } else { "Sync over SSH" }, true, p)
-                .w_full()
-                .on_press(|st: &mut State| {
-                    st.vault.sync.remote_path = st.edits.sync_path.text.clone();
-                    st.sync_draft.passphrase = st.edits.sync_pass.text.clone();
-                    st.run_ssh_sync();
-                }),
+            form_field("sync-path", "File on the server", &sync.path, ui, |s| &mut s.settings_ui.sync.path)
+                .mono()
+                .help("Relative to the home folder of the server's account.")
+                .error(errors.path.clone())
+                .build(),
         )
         .child(
-            action("sync-import-server", "Import hosts and keys from a server", false, p)
-                .w_full()
-                .on_press(|st: &mut State| st.open_import_wizard(WizardSource::Server)),
+            form_field("sync-passphrase", "Passphrase", &sync.passphrase, ui, |s| {
+                &mut s.settings_ui.sync.passphrase
+            })
+            .secret(|s| &mut s.settings_ui.sync.passphrase)
+            .help(hint)
+            .error(errors.passphrase.clone())
+            .build(),
         )
-        .child(
-            row()
-                .w_full()
-                .gap(8.0)
-                .child(
-                    action("vault-export-local", "Export Encrypted", false, p)
-                        .grow(1.0)
-                        .on_press(|st: &mut State| {
-                            let pw = st.edits.sync_pass.text.clone();
-                            if pw.is_empty() {
-                                st.sync_draft.status = "Enter passphrase to export encrypted bundle.".into();
-                                return;
-                            }
-                            let snapshot = st.vault.clone();
-                            let Some(handle) = st.handle.clone() else { return };
-                            st.sync_draft.status = "Exporting...".into();
-                            hobel::task::spawn("vault-export", move || {
-                                let msg = match crate::platform::export_encrypted_vault(&snapshot, &pw) {
-                                    Ok(path) => format!("Exported {path}"),
-                                    Err(e) => format!("Export failed: {e}"),
-                                };
-                                handle.update_if(move |s, _| {
-                                    s.sync_draft.status = msg;
-                                    true
-                                });
-                            })
-                            .ok();
-                        }),
-                )
-                .child(
-                    action("vault-import-local", "Import Encrypted", false, p)
-                        .grow(1.0)
-                        .on_press(|st: &mut State| {
-                            let pw = st.edits.sync_pass.text.clone();
-                            if pw.is_empty() {
-                                st.sync_draft.status = "Enter passphrase to import bundle.".into();
-                                return;
-                            }
-                            let Some(handle) = st.handle.clone() else { return };
-                            st.sync_draft.status = "Importing...".into();
-                            hobel::task::spawn("vault-import", move || {
-                                let res = crate::platform::import_encrypted_vault(&pw);
-                                handle.update_if(move |s, _| {
-                                    match res {
-                                        Ok(remote) => {
-                                            let (merged, report) = merge_vaults(&s.vault, &remote, true);
-                                            s.vault = merged;
-                                            s.persist_vault();
-                                            s.sync_draft.status = format!(
-                                                "Merged export (+{} hosts, {} updated)",
-                                                report.hosts_added, report.hosts_updated
-                                            );
-                                        }
-                                        Err(e) => s.sync_draft.status = format!("Import failed: {e}"),
-                                    }
-                                    true
-                                });
-                            })
-                            .ok();
-                        }),
-                ),
-        );
-
-    if !s.sync_draft.status.is_empty() {
-        wrap = wrap.child(
-            text(s.sync_draft.status.clone())
-                .font(mono(12.5, 500.0))
-                .color(p.accent)
-                .wrap(),
-        );
-    }
-    wrap
 }
 
-/// An input in a box tall enough to touch; the input's own padding is what is tappable.
-fn input_box(input: El, p: &Palette) -> El {
-    row()
+fn secrets_row(s: &State, ui: &Ui) -> El {
+    switch_row(
+        "sync-keys",
+        "Include saved keys and passwords",
+        Some("Off keeps private keys and saved passwords on the device they were made on."),
+        s.vault.sync.sync_keys_and_passwords,
+        ui,
+        |s: &mut State, _| {
+            s.vault.sync.sync_keys_and_passwords = !s.vault.sync.sync_keys_and_passwords;
+            s.persist_vault();
+        },
+    )
+}
+
+fn first_time(s: &State, ui: &Ui) -> Vec<El> {
+    let running = s.settings_ui.sync.running();
+    let mut go = button("sync-now", if running { "Setting up…" } else { "Turn on sync" }, Tone::Primary, ui)
         .w_full()
-        .px(12.0)
-        .items_center()
-        .radius(10.0)
-        .fill(p.bg)
-        .border(1.0, p.border)
-        .child(input.py(14.0))
+        .on_press(State::sync_now);
+    go = enabled(go, !running);
+    let mut out = vec![
+        callout(
+            &icons::CLOUD,
+            "Keep your hosts, snippets and keys on all your devices. OpenTerm saves one encrypted file on a server you own. There is no account and nothing goes to a cloud.",
+            BadgeTone::Accent,
+            ui,
+        ),
+        col().w_full().gap(8.0).child(section_label("Set up", ui)).child(form(s, ui, false)),
+        block("What is synced", vec![secrets_row(s, ui)], ui),
+    ];
+    if let SyncStatus::Failed(why) = &s.settings_ui.sync.status {
+        out.push(callout(&icons::ALERT_CIRCLE, why.clone(), BadgeTone::Danger, ui));
+    }
+    out.push(go);
+    out.push(synced_note(ui));
+    out
 }
 
-fn action(key: &'static str, label: &str, primary: bool, p: &Palette) -> El {
-    el().key(key)
-        .h(TOUCH)
-        .px(14.0)
-        .radius(12.0)
-        .fill(if primary { p.accent } else { p.surface_elevated })
-        .border(1.0, if primary { p.accent } else { p.border })
-        .center()
-        .label(label.to_owned())
+fn synced_note(ui: &Ui) -> El {
+    crate::views::settings::note_line(
+        "Always synced: hosts, groups, snippets, port forwards and trusted host keys. Settings and session logs stay on this device.",
+        ui,
+    )
+}
+
+fn set_up(s: &State, ui: &Ui) -> Vec<El> {
+    let sync = &s.settings_ui.sync;
+    let dirty = s.sync_form_dirty();
+    let running = sync.running();
+    let label = if running {
+        "Syncing…"
+    } else if dirty {
+        "Save and sync"
+    } else {
+        "Sync now"
+    };
+    let go = enabled(button("sync-now", label, Tone::Primary, ui).w_full().on_press(State::sync_now), !running);
+    vec![
+        col()
+            .key("sync-status")
+            .w_full()
+            .gap(8.0)
+            .child(section_label("Status", ui))
+            .child(card(ui).child(status_line(s, ui)).child(go)),
+        col().w_full().gap(8.0).child(section_label("Server and passphrase", ui)).child(form(s, ui, true)),
+        block_with_note("What is synced", vec![secrets_row(s, ui)], "Always synced: hosts, groups, snippets, port forwards and trusted host keys. Settings and session logs stay on this device.", ui),
+        group(
+            vec![list_row("sync-off", "Turn off sync", ui)
+                .icon(&icons::CLOUD_OFF)
+                .detail("Your vault stays here. The file on the server is kept.")
+                .danger()
+                .build()
+                .on_press(State::ask_turn_off_sync)],
+            ui,
+        ),
+    ]
+}
+
+/// What sync did last, in a glyph, a title and one line of detail.
+fn status_line(s: &State, ui: &Ui) -> El {
+    let host = s.sync_host().map_or("the server", |h| h.label.as_str());
+    let path = &s.vault.sync.remote_path;
+    let (lead, title, detail, tone) = match &s.settings_ui.sync.status {
+        SyncStatus::Running(name) => (
+            spinner(22.0, ui),
+            format!("Syncing with {name}…"),
+            "Checking the file on the server and merging.".to_owned(),
+            ui.text,
+        ),
+        SyncStatus::Failed(why) => (
+            icon_el(&icons::ALERT_CIRCLE, 22.0, ui.danger),
+            "The last sync failed".to_owned(),
+            why.clone(),
+            ui.danger,
+        ),
+        SyncStatus::Done(what) => (
+            icon_el(&icons::CHECK_CIRCLE_2, 22.0, ui.success),
+            "Synced just now".to_owned(),
+            what.clone(),
+            ui.text,
+        ),
+        SyncStatus::Idle => match s.vault.sync.last_synced_at {
+            Some(at) => (
+                icon_el(&icons::CHECK_CIRCLE_2, 22.0, ui.success),
+                format!("Synced {}", ago(at)),
+                format!("{host}, {path}"),
+                ui.text,
+            ),
+            None => (
+                icon_el(&icons::CLOUD, 22.0, ui.text_muted),
+                "Not synced yet".to_owned(),
+                format!("Sync now to put your vault on {host}."),
+                ui.text,
+            ),
+        },
+    };
+    row()
+        .key("sync-state")
+        .w_full()
+        .gap(12.0)
+        .items_start()
+        .child(lead)
         .child(
-            text(label.to_owned())
-                .font(ts(14.0, 700.0))
-                .color(if primary { p.accent_text } else { p.text }),
+            col()
+                .grow(1.0)
+                .min_w(0.0)
+                .gap(3.0)
+                .child(text(title).font(ts(15.0, 600.0)).color(tone).wrap())
+                .child(text(detail).font(ts(13.0, 400.0)).color(ui.text_muted).wrap_anywhere()),
         )
 }

@@ -13,6 +13,7 @@ use openterm_core::AppearanceMode;
 use uuid::Uuid;
 
 use super::overlays::Confirm;
+use super::settings_ui::KeyLocation;
 use super::State;
 use crate::platform;
 use crate::storage::{set_aside_unreadable, KeyHome, Opened, Storage};
@@ -77,6 +78,7 @@ impl State {
                 return;
             };
             let errors = handle.clone();
+            let key_dir = dir.clone();
             let (storage, opened) = Storage::open(dir, KeyHome::System, move |e| {
                 errors.update_if(move |s, _| {
                     s.notify_error(format!("The vault could not be saved: {e}"));
@@ -84,13 +86,14 @@ impl State {
                 });
             });
             let local = storage.local_state();
+            let key_location = KeyLocation::detect(&key_dir);
             let sync_passphrase = platform::load_sync_passphrase();
             let local_ssh = platform::local_ssh_available();
             handle.update_if(move |s, tx| {
                 s.import_wizard.local_source = local_ssh;
+                s.settings_ui.key_location = key_location;
                 if let Some(pw) = sync_passphrase {
-                    s.edits.sync_pass = TextEdit::new(&pw);
-                    s.sync_draft.passphrase = pw;
+                    s.settings_ui.sync.load_passphrase(pw);
                 }
                 s.local = local;
                 s.finish_loading(storage, opened, tx);
@@ -119,7 +122,7 @@ impl State {
         }
         crate::app_shortcuts::refresh(&self.vault);
         self.updater.enabled = self.vault.settings.auto_update_enabled;
-        self.edits.sync_path = TextEdit::new(&self.vault.sync.remote_path);
+        self.settings_ui.sync.path = TextEdit::new(&self.vault.sync.remote_path);
         self.restore_staged_update();
         self.schedule_initial_update_check();
         tx.instant();

@@ -1,3 +1,4 @@
+pub mod backup_actions;
 pub mod demo;
 pub mod host_actions;
 pub mod import_wizard;
@@ -9,6 +10,7 @@ pub mod notify;
 pub mod overlays;
 pub mod pages;
 pub mod questions;
+pub mod settings_ui;
 pub mod sftp_actions;
 pub mod sftp_demo;
 pub mod sftp_format;
@@ -19,6 +21,7 @@ pub mod sftp_state;
 pub mod sftp_transfers;
 pub mod shortcuts;
 pub mod ssh_actions;
+pub mod sync_actions;
 pub mod terminal_actions;
 pub mod terminal_demo;
 pub mod terminal_menu;
@@ -87,7 +90,7 @@ pub struct State {
     /// Never persisted unless the user ticked "save".
     pub session_passwords: HashMap<Uuid, String>,
     pub library: LibraryUi,
-    pub sync_draft: SyncDraft,
+    pub settings_ui: settings_ui::SettingsUi,
     pub lan_prefix: String,
     pub lan_scanning: bool,
     pub lan_results: Vec<String>,
@@ -141,7 +144,7 @@ impl Default for State {
             submitted_password: None,
             session_passwords: HashMap::new(),
             library: LibraryUi::default(),
-            sync_draft: SyncDraft::default(),
+            settings_ui: settings_ui::SettingsUi::default(),
             lan_prefix: "10.0.55".into(),
             lan_scanning: false,
             lan_results: Vec::new(),
@@ -153,7 +156,6 @@ impl Default for State {
             soft_keyboard_seen: false,
             edits: FormEdits {
                 lan_prefix: hobel::TextEdit::new("10.0.55"),
-                sync_path: hobel::TextEdit::new(".config/openterm/vault.openterm.enc"),
                 ..FormEdits::default()
             },
         }

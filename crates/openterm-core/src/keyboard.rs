@@ -345,7 +345,7 @@ pub const JOYSTICK_MAX_SIZE: u16 = 200;
 pub struct KeyboardSettings {
     /// Keys of the extra-key bar, left to right.
     pub keys: Vec<BarKey>,
-    /// Whether the joystick floats over the terminal.
+    /// Whether the joystick floats over the terminal. On by default only where a finger drives it.
     pub joystick_enabled: bool,
     /// Joystick diameter in points.
     pub joystick_size: u16,
@@ -361,7 +361,7 @@ impl Default for KeyboardSettings {
     fn default() -> Self {
         Self {
             keys: KeyPreset::Default.keys(),
-            joystick_enabled: true,
+            joystick_enabled: cfg!(any(target_os = "android", target_os = "ios")),
             joystick_size: 128,
             joystick_right: 12,
             joystick_bottom: 12,

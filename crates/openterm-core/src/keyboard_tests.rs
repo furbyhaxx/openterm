@@ -28,7 +28,11 @@ fn vault_without_keyboard_settings_loads_with_defaults() {
     let vault: Vault = serde_json::from_value(json).unwrap();
     assert_eq!(vault.settings.keyboard, KeyboardSettings::default());
     assert!(vault.settings.keyboard.keys.contains(&BarKey::Esc));
-    assert!(vault.settings.keyboard.joystick_enabled);
+    assert_eq!(
+        vault.settings.keyboard.joystick_enabled,
+        cfg!(any(target_os = "android", target_os = "ios")),
+        "the joystick starts on only on touch platforms"
+    );
 }
 
 #[test]

@@ -18,6 +18,7 @@ struct Harness {
 fn prepare(state: &mut State, keys: Option<Vec<BarKey>>) -> (Uuid, mpsc::Receiver<SshCommand>) {
     state.demo_scene = true;
     apply_scene(state, "terminal");
+    state.vault.settings.keyboard.joystick_enabled = true;
     if let Some(keys) = keys {
         state.vault.settings.keyboard.keys = keys;
     }
@@ -180,7 +181,7 @@ fn an_empty_bar_leads_to_the_keyboard_settings() {
     let mut h = phone_with(Some(Vec::new()));
     h.app.tap_key("ek/customize");
     let st = h.app.state();
-    assert!(st.edits.kb_editor.open);
+    assert_eq!(st.page(), Some(crate::state::pages::Page::Settings(crate::state::pages::SettingsPage::KeyBar)));
     assert_eq!(st.main_tab, MainTab::Settings);
     assert!(st.active_session.is_none());
 }

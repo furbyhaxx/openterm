@@ -10,6 +10,8 @@ use super::types::{ConnectionStatus, MainTab, TerminalSession, VaultSection};
 use super::{State, VaultGate};
 
 mod library_demo;
+mod settings;
+pub(crate) mod wizard;
 
 /// Screens for `--scene <name>`: sample data plus the view that is open. They follow `--theme`.
 type Scene = (&'static str, fn(&mut State));
@@ -95,6 +97,31 @@ pub const SCENES: &[Scene] = &[
         sftp_demo::transfers_page(s);
     }),
     ("settings", |s| tab(s, MainTab::Settings)),
+    ("settings-appearance", settings::appearance),
+    ("settings-terminal", settings::terminal),
+    ("settings-keyboard", settings::keyboard),
+    ("settings-security", settings::security),
+    ("settings-sync-unset", settings::sync_unset),
+    ("settings-sync-ready", settings::sync_ready),
+    ("settings-sync-failed", settings::sync_failed),
+    ("settings-backup", settings::backup),
+    ("wizard-connect", wizard::connect),
+    ("wizard-failed", wizard::connect_failed),
+    ("wizard-select", wizard::select),
+    ("wizard-review", wizard::review),
+    ("wizard-done", wizard::done),
+    ("settings-about", settings::about),
+    ("settings-about-update", settings::about_update),
+    ("settings-about-ready", settings::about_ready),
+    ("settings-themes", settings::themes),
+    ("settings-key-bar", settings::key_bar),
+    ("backup-export", settings::backup_export),
+    ("backup-import", settings::backup_import),
+    ("host-key-new", settings::host_key_new),
+    ("host-key-changed", settings::host_key_changed),
+    ("password-prompt", settings::password_prompt),
+    ("password-retry", settings::password_retry),
+    ("update-banner", settings::update_banner),
     ("keychain", |s| section(s, VaultSection::Keychain)),
     ("keychain-empty", library_demo::keychain_empty),
     ("key-detail", library_demo::key_detail),

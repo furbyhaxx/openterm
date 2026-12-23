@@ -1,109 +1,22 @@
 use hobel::TextEdit;
-use openterm_core::{encrypt_vault, Host, KeyKind, Vault};
-use openterm_ssh::{
-    generate_keypair, DiscoveredConfig, DiscoveredKey, DiscoveredKnownHosts, DiscoveredVault,
-    RemoteDiscovery,
-};
+use openterm_ssh::RemoteDiscovery;
 
 use super::*;
+use crate::state::demo::wizard::demo_login;
 
-/// Throwaway ed25519 key protected with the passphrase `openterm-test`.
-pub(crate) const ENCRYPTED_KEY: &str = "-----BEGIN OPENSSH PRIVATE KEY-----
-b3BlbnNzaC1rZXktdjEAAAAACmFlczI1Ni1jdHIAAAAGYmNyeXB0AAAAGAAAABDcU4GfWj
-7VsEmoj7P0Pv5/AAAAIAAAAAEAAAAzAAAAC3NzaC1lZDI1NTE5AAAAIFHVNQKpnxFtyZ44
-AwjAvVefxjFg5hu5/IE+7xZuewI1AAAAoDHxXll+4JQWtVUaT6QCX4Qi4lIzykKKWi5NGn
-1ghJTsUeFnj133Z8qROdsP6RnE28iZ6RknxPt3QhRjPmEIsmus10RpcC3d7ucsGbF9gUGY
-PbxH+fdGryt0K30CYFc3O1W7obL5iz3va3I3PwMC7NgWrGsu+GxUXgxH/71wNAn7grIJZT
-y6PQ3kNt774gf/EL37vEKJTE8nMunQhWHYliA=
------END OPENSSH PRIVATE KEY-----
-";
+pub(crate) use crate::state::demo::wizard::VAULT_PASSPHRASE;
+
+/// The passphrase of the sample server's protected key.
 pub(crate) const KEY_PASSPHRASE: &str = "openterm-test";
-pub(crate) const VAULT_PASSPHRASE: &str = "vault-pass";
 
-const CONFIG: &str = "\
-Host bastion
-  HostName bastion.example.com
-  User jump
-  IdentityFile ~/.ssh/id_work
-
-Host web1
-  HostName 10.0.0.11
-  User deploy
-  ProxyJump bastion
-  LocalForward 8080 127.0.0.1:80
-
-Host legacy
-  HostName 10.0.0.99
-  IdentityFile ~/old/dsa_key
-";
-
-/// A server holding a config, known hosts, a plain and a passphrase-protected key, and a vault bundle.
 pub(crate) fn discovery() -> RemoteDiscovery {
-    let plain = generate_keypair("plain", KeyKind::Ed25519).unwrap().record;
-    let mut bundle = Vault::default();
-    bundle.snippets.clear();
-    bundle.hosts.push(Host::new("from-bundle", "192.0.2.7"));
-
-    RemoteDiscovery {
-        home: "/home/u".into(),
-        config: Some(DiscoveredConfig {
-            path: "/home/u/.ssh/config".into(),
-            included_files: Vec::new(),
-            text: CONFIG.into(),
-            host_count: 3,
-        }),
-        known_hosts: Some(DiscoveredKnownHosts {
-            path: "/home/u/.ssh/known_hosts".into(),
-            text: format!("a.example {}\n", plain.public_key_openssh),
-            entries: 1,
-            hashed: 0,
-        }),
-        keys: vec![
-            DiscoveredKey {
-                path: "/home/u/.ssh/id_ed25519".into(),
-                name: "id_ed25519".into(),
-                pem: plain.private_key_pem.clone().unwrap(),
-                kind: KeyKind::Ed25519,
-                fingerprint: Some(plain.fingerprint_sha256.clone()),
-                public_key_openssh: Some(plain.public_key_openssh.clone()),
-                encrypted: false,
-            },
-            DiscoveredKey {
-                path: "/home/u/.ssh/id_work".into(),
-                name: "id_work".into(),
-                pem: ENCRYPTED_KEY.into(),
-                kind: KeyKind::Ed25519,
-                fingerprint: None,
-                public_key_openssh: None,
-                encrypted: true,
-            },
-        ],
-        vaults: vec![DiscoveredVault {
-            path: "/home/u/.config/openterm/vault.openterm.enc".into(),
-            name: "vault.openterm.enc".into(),
-            bytes: encrypt_vault(&bundle, VAULT_PASSPHRASE).unwrap(),
-        }],
-        notes: Vec::new(),
-    }
+    crate::state::demo::wizard::discovery().expect("the demo server is built")
 }
 
 /// A state with the wizard open, signed in to `furby@10.0.2.2` by password, and `found` discovered.
 pub(crate) fn state_at_select(found: RemoteDiscovery) -> State {
-    let mut state = State {
-        demo_scene: true,
-        pages: vec![Page::ImportWizard],
-        ..State::default()
-    };
-    state.import_wizard.reset();
-    state.import_wizard.server_label = "furby@10.0.2.2".into();
-    state.import_wizard.login = Some(ServerLogin {
-        host: "10.0.2.2".into(),
-        port: 22,
-        user: "furby".into(),
-        auth: LoginAuth::Password("hunter2".into()),
-    });
-    let attempt = state.import_wizard.attempt;
-    state.wizard_discovered(attempt, Ok(found));
+    let mut state = State { demo_scene: true, ..State::default() };
+    state.open_wizard_with(demo_login(), found);
     state
 }
 
@@ -173,7 +86,7 @@ fn full_import_links_keys_and_proxy_jump_and_saves_the_server_as_sync_target() {
     assert_eq!(state.vault.sync.remote_host_id, Some(server.id));
     assert!(state.vault.sync.enabled);
     assert_eq!(state.vault.sync.remote_path, ".config/openterm/vault.openterm.enc");
-    assert_eq!(state.sync_draft.passphrase, VAULT_PASSPHRASE);
+    assert_eq!(state.settings_ui.sync.applied_passphrase, VAULT_PASSPHRASE);
 
     // Secrets are gone from the wizard once it is done.
     assert!(state.import_wizard.password.text.is_empty());
