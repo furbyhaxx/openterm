@@ -2,9 +2,19 @@
 mod zellij_live;
 
 #[cfg(test)]
+mod deploy_live;
+
+#[cfg(test)]
+mod keys;
+
+#[cfg(test)]
+mod sftp_live;
+
+#[cfg(test)]
+mod sshd;
+
+#[cfg(test)]
 mod tests {
-    use std::sync::atomic::{AtomicU64, Ordering};
-    use std::sync::Arc;
     use std::time::Duration;
 
     use openterm_core::{config_to_hosts, parse_known_hosts};
@@ -13,7 +23,7 @@ mod tests {
 
     use crate::{
         connect_and_discover, connect_and_run_pty, discover, exec_once, DiscoverOptions, LocalFs,
-        SftpClient, SshAuthMethod, SshCommand, SshConnectSpec, SshEvent,
+        SshAuthMethod, SshCommand, SshConnectSpec, SshEvent,
     };
 
     pub(super) fn local_spec(auto_trust: bool) -> SshConnectSpec {
@@ -102,66 +112,6 @@ mod tests {
         assert!(out.contains("Linux"), "unexpected uname output: {out}");
         assert!(out.contains("zellij"), "expected zellij version in: {out}");
         let _sessions = parse_list_sessions(&out);
-    }
-
-    #[tokio::test]
-    #[ignore = "requires local sshd and user ~/.ssh/id_ed25519"]
-    async fn live_sftp_crud_streaming_and_capped_read() {
-        let spec = local_spec(true);
-        let client = SftpClient::connect(&spec)
-            .await
-            .expect("SFTP connect should succeed");
-        let base = format!("/tmp/openterm-sftp-test-{}", uuid::Uuid::new_v4().simple());
-        client.mkdir(&base).await.expect("mkdir should succeed");
-
-        let payload = "openterm-live-sftp-payload-0123456789".repeat(200);
-        let local_up = format!("{base}-up.txt");
-        let local_dn = format!("{base}-dn.txt");
-        std::fs::write(&local_up, payload.as_bytes()).expect("write local upload");
-
-        let remote_a = format!("{base}/alpha.txt");
-        let remote_b = format!("{base}/beta.txt");
-        let up_bytes = Arc::new(AtomicU64::new(0));
-        let up_cb = Arc::clone(&up_bytes);
-        let written = client
-            .upload_local_file(&local_up, &remote_a, move |done, _| {
-                up_cb.store(done, Ordering::Relaxed);
-            })
-            .await
-            .expect("upload should succeed");
-        assert_eq!(written, payload.len() as u64);
-        assert_eq!(up_bytes.load(Ordering::Relaxed), payload.len() as u64);
-
-        let entries = client.list_dir(&base).await.expect("list_dir should succeed");
-        assert!(entries.iter().any(|e| e.name == "alpha.txt"));
-
-        let (head, truncated) = client
-            .read_bytes_capped(&remote_a, 128)
-            .await
-            .expect("capped read should succeed");
-        assert!(truncated, "expected truncated=true when reading 128 bytes of larger file");
-        assert_eq!(head.len(), 128);
-
-        client
-            .rename(&remote_a, &remote_b)
-            .await
-            .expect("rename should succeed");
-
-        let dl_bytes = Arc::new(AtomicU64::new(0));
-        let dl_cb = Arc::clone(&dl_bytes);
-        let got = client
-            .download_to_local_file(&remote_b, &local_dn, move |done, _| {
-                dl_cb.store(done, Ordering::Relaxed);
-            })
-            .await
-            .expect("download should succeed");
-        assert_eq!(got, payload.len() as u64);
-        assert_eq!(std::fs::read_to_string(&local_dn).unwrap(), payload);
-
-        client.remove_file(&remote_b).await.expect("remove_file");
-        client.remove_dir(&base).await.expect("remove_dir");
-        let _ = std::fs::remove_file(&local_up);
-        let _ = std::fs::remove_file(&local_dn);
     }
 
     #[tokio::test]
