@@ -2,9 +2,7 @@ use std::collections::HashMap;
 
 use chrono::{DateTime, Utc};
 use hobel::Pixels;
-use openterm_core::{
-    ForwardKind, HostOsIcon, KeyKind, KnownHostEntry, PortForwardRule, ZellijPolicy,
-};
+use openterm_core::{HostOsIcon, KnownHostEntry, PortForwardRule, ZellijPolicy};
 use openterm_ssh::{
     HostKeyPromptInfo, HostKeyVerdict, PasswordPromptInfo, SftpEntry, SshCommand,
     TransferProgress,
@@ -26,9 +24,6 @@ pub use key_input::*;
 pub struct FormEdits {
     pub quick_connect: TextEdit,
     pub lan_prefix: TextEdit,
-    pub key_label: TextEdit,
-    pub fwd_label: TextEdit,
-    pub fwd_port: TextEdit,
     pub sync_path: TextEdit,
     pub sync_pass: TextEdit,
     pub zellij_new_name: TextEdit,
@@ -49,7 +44,6 @@ pub struct FormEdits {
     pub he_sftp_path: TextEdit,
     pub he_tags: TextEdit,
     pub he_zellij_session: TextEdit,
-    pub snippet_vars: Vec<TextEdit>,
     pub kb_editor: KeyboardEditor,
     pub password_prompt: TextEdit,
 }
@@ -301,49 +295,6 @@ impl Default for HostEditorDraft {
             key_id: None,
             identity_id: None,
             theme_id: None,
-        }
-    }
-}
-
-#[derive(Clone, Debug)]
-pub struct SnippetPrompt {
-    pub snippet_id: Uuid,
-    pub label: String,
-    pub template: String,
-    pub vars: Vec<(String, String)>,
-}
-
-#[derive(Clone, Debug, Default)]
-pub struct KeyDraft {
-    pub open: bool,
-    pub label: String,
-    pub kind: Option<KeyKind>,
-    pub import_pem: String,
-}
-
-#[derive(Clone, Debug)]
-pub struct ForwardDraft {
-    pub open: bool,
-    pub label: String,
-    pub host_id: Option<Uuid>,
-    pub kind: ForwardKind,
-    pub bind_host: String,
-    pub bind_port: String,
-    pub target_host: String,
-    pub target_port: String,
-}
-
-impl Default for ForwardDraft {
-    fn default() -> Self {
-        Self {
-            open: false,
-            label: String::new(),
-            host_id: None,
-            kind: ForwardKind::Local,
-            bind_host: "127.0.0.1".into(),
-            bind_port: "8080".into(),
-            target_host: "127.0.0.1".into(),
-            target_port: "80".into(),
         }
     }
 }

@@ -3,6 +3,7 @@ pub mod host_actions;
 pub mod import_wizard;
 pub mod incoming;
 pub mod library_actions;
+pub mod library_ui;
 pub mod lifecycle;
 pub mod notify;
 pub mod overlays;
@@ -19,7 +20,7 @@ use std::sync::Arc;
 
 use chrono::Utc;
 use hobel::{AppHandle, TextEdit};
-use openterm_core::{Snippet, Vault};
+use openterm_core::Vault;
 use openterm_ssh::TransferProgress;
 use uuid::Uuid;
 
@@ -28,6 +29,7 @@ use crate::updater::UpdaterState;
 pub use import_wizard::ImportWizard;
 pub use lifecycle::VaultGate;
 use lifecycle::PendingOpen;
+use library_ui::LibraryUi;
 use notify::Notices;
 use overlays::Overlay;
 use pages::Page;
@@ -71,10 +73,7 @@ pub struct State {
     /// Passwords typed at a prompt this run, by host, so reconnects and new tabs don't ask again.
     /// Never persisted unless the user ticked "save".
     pub session_passwords: HashMap<Uuid, String>,
-    pub snippet_prompt: Option<SnippetPrompt>,
-    pub snippet_editor: Option<Snippet>,
-    pub key_draft: KeyDraft,
-    pub forward_draft: ForwardDraft,
+    pub library: LibraryUi,
     pub sync_draft: SyncDraft,
     pub zellij_picker_open: bool,
     pub zellij_dialog: Option<zellij_actions::ZellijDialog>,
@@ -132,10 +131,7 @@ impl Default for State {
             password_prompt: None,
             submitted_password: None,
             session_passwords: HashMap::new(),
-            snippet_prompt: None,
-            snippet_editor: None,
-            key_draft: KeyDraft::default(),
-            forward_draft: ForwardDraft::default(),
+            library: LibraryUi::default(),
             sync_draft: SyncDraft::default(),
             zellij_picker_open: false,
             zellij_dialog: None,
@@ -153,7 +149,6 @@ impl Default for State {
                 lan_prefix: hobel::TextEdit::new("10.0.55"),
                 sync_path: hobel::TextEdit::new(".config/openterm/vault.openterm.enc"),
                 zellij_new_name: hobel::TextEdit::new("main"),
-                fwd_port: hobel::TextEdit::new("8080"),
                 ..FormEdits::default()
             },
         }

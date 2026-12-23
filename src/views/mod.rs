@@ -6,6 +6,9 @@ pub mod joystick;
 pub mod key_bar;
 pub mod keyboard_settings;
 pub mod keychain;
+pub mod library_parts;
+#[cfg(test)]
+mod library_tests;
 pub mod lock;
 pub mod logs;
 pub mod modals;

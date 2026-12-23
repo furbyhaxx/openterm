@@ -26,7 +26,7 @@ pub fn send_input(sess: &mut TerminalSession, bytes: Vec<u8>) {
 /// when focus sits on a key-bar button, but never when a text field is being edited or a modal
 /// covers the terminal.
 pub fn on_key_capture(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
-    let modal = s.host_editor.is_some() || s.host_key_prompt.is_some() || s.password_prompt.is_some() || s.snippet_prompt.is_some() || s.zellij_picker_open;
+    let modal = s.host_editor.is_some() || s.host_key_prompt.is_some() || s.password_prompt.is_some() || s.library.snippets.prompt.is_some() || s.zellij_picker_open;
     if !s.soft_keyboard || modal || tx.text_focused() {
         return false;
     }

@@ -1,8 +1,5 @@
 use chrono::Utc;
-use openterm_core::{
-    AppearanceMode, ForwardKind, Group, Host, HostOsIcon, KeyKind, PortForwardRule, SessionLog, SshKeyRecord,
-    ZellijPolicy,
-};
+use openterm_core::{AppearanceMode, Group, Host, HostOsIcon, ZellijPolicy};
 use openterm_ssh::{SftpEntry, TransferDirection, TransferProgress, TransferStatus};
 use openterm_zellij::{ZellijInputMode, ZellijPane, ZellijSession, ZellijTab};
 use uuid::Uuid;
@@ -10,6 +7,8 @@ use uuid::Uuid;
 use super::overlays::Prompt;
 use super::types::{ConnectionStatus, MainTab, SftpTab, TerminalSession, VaultSection};
 use super::{State, VaultGate};
+
+mod library_demo;
 
 /// Screens for `--scene <name>`: sample data plus the view that is open. They follow `--theme`.
 pub const SCENES: &[(&str, fn(&mut State))] = &[
@@ -26,9 +25,30 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
     ("sftp", |s| tab(s, MainTab::Sftp)),
     ("settings", |s| tab(s, MainTab::Settings)),
     ("keychain", |s| section(s, VaultSection::Keychain)),
+    ("keychain-empty", library_demo::keychain_empty),
+    ("key-detail", library_demo::key_detail),
+    ("key-deploy", library_demo::key_deploy),
+    ("key-deploy-failed", library_demo::key_deploy_failed),
+    ("key-editor", library_demo::key_editor),
+    ("key-import", library_demo::key_import),
+    ("login-editor", library_demo::login_editor),
+    ("known-hosts", library_demo::known_hosts),
+    ("known-hosts-empty", library_demo::known_hosts_empty),
     ("snippets", |s| section(s, VaultSection::Snippets)),
+    ("snippets-empty", library_demo::snippets_empty),
+    ("snippet-editor", library_demo::snippet_editor),
+    ("snippet-prompt", library_demo::snippet_prompt),
+    ("snippet-actions", library_demo::snippet_actions),
     ("forwards", |s| section(s, VaultSection::PortForwards)),
+    ("forwards-empty", library_demo::forwards_empty),
+    ("forward-editor", library_demo::forward_editor),
+    ("forward-errors", library_demo::forward_errors),
+    ("forward-actions", library_demo::forward_actions),
     ("logs", |s| section(s, VaultSection::Logs)),
+    ("logs-empty", library_demo::logs_empty),
+    ("logs-off", library_demo::logs_off),
+    ("log-detail", library_demo::log_detail),
+    ("log-search", library_demo::log_search),
     ("lock", |s| {
         sample(s);
         s.gate = VaultGate::Locked(Some("Fingerprint not recognised.".into()));
@@ -132,56 +152,7 @@ fn sample(state: &mut State) {
     h4.group_id = Some(prod_id);
     h4.tags = vec!["proxmox".into()];
 
-    state.vault.port_forwards = vec![
-        PortForwardRule {
-            id: Uuid::new_v4(),
-            label: "Grafana UI".into(),
-            host_id: h1.id,
-            kind: ForwardKind::Local,
-            bind_host: "127.0.0.1".into(),
-            bind_port: 3000,
-            target_host: "127.0.0.1".into(),
-            target_port: 3000,
-            auto_start: false,
-            updated_at: Utc::now(),
-        },
-        PortForwardRule {
-            id: Uuid::new_v4(),
-            label: "Lab SOCKS5".into(),
-            host_id: h3.id,
-            kind: ForwardKind::DynamicSocks5,
-            bind_host: "127.0.0.1".into(),
-            bind_port: 1080,
-            target_host: String::new(),
-            target_port: 0,
-            auto_start: false,
-            updated_at: Utc::now(),
-        },
-    ];
-
-    state.vault.keys.push(SshKeyRecord {
-        id: Uuid::new_v4(),
-        label: "~/.ssh/id_ed25519".into(),
-        kind: KeyKind::Ed25519,
-        fingerprint_sha256: "SHA256:k9xJ2f3pQ7mR8sT1uV4wX6yZ0aB2cD5eF8gH1iJ4kL0".into(),
-        public_key_openssh: "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIMockKeyForPreviewOnly openterm".into(),
-        private_key_pem: None,
-        passphrase: None,
-        certificate_openssh: None,
-        source_path: Some("~/.ssh/id_ed25519".into()),
-        updated_at: Utc::now(),
-    });
-
-    state.vault.session_logs.push(SessionLog {
-        id: Uuid::new_v4(),
-        host_id: Some(h1.id),
-        host_label: "devsrv01".into(),
-        started_at: Utc::now(),
-        ended_at: Some(Utc::now()),
-        bookmarked: true,
-        comment: "Deployed kache update".into(),
-        content: "cargo build --release\nsudo systemctl restart kache-root".into(),
-    });
+    library_demo::fill(state, [&mut h1, &mut h2, &mut h3, &mut h4]);
 
     let h1_id = h1.id;
     let h2_id = h2.id;

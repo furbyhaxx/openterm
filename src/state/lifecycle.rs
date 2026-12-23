@@ -200,6 +200,7 @@ impl State {
         self.gate = VaultGate::Open;
         self.offer_last_terminals();
         self.mention_new_version();
+        self.start_auto_forwards();
         for open in std::mem::take(&mut self.pending_open) {
             match open {
                 PendingOpen::Url(url) => self.handle_open_url(&url, tx),

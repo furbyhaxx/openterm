@@ -2,7 +2,7 @@ use hobel::{col, el, row, text, El};
 use openterm_ssh::HostKeyVerdict;
 
 use crate::state::State;
-use crate::theme::{hexa, Palette};
+use crate::theme::{hexa, Palette, Ui};
 use crate::views::ui::{border_bottom, mono, single_input, ts};
 
 pub fn update_banner(version: &str, p: &Palette) -> El {
@@ -142,7 +142,8 @@ fn password_modal(s: &State, pw: &crate::state::PendingPasswordPrompt, p: &Palet
     )
 }
 
-pub fn active_modal(s: &State, p: &Palette) -> Option<El> {
+pub fn active_modal(s: &State, ui: &Ui) -> Option<El> {
+    let p: &Palette = ui;
     if let Some(draft) = &s.host_editor {
         return Some(super::host_editor::host_editor_modal(s, draft, p));
     }
@@ -261,76 +262,8 @@ pub fn active_modal(s: &State, p: &Palette) -> Option<El> {
         return Some(password_modal(s, pw, p));
     }
 
-    if let Some(sp) = &s.snippet_prompt {
-        let mut fields = col().w_full().gap(8.0);
-        for (idx, (k, _)) in sp.vars.iter().enumerate() {
-            let edit_ref = s.edits.snippet_vars.get(idx)?;
-            fields = fields.child(
-                col()
-                    .w_full()
-                    .gap(3.0)
-                    .child(text(k.clone()).font(ts(12.0, 600.0)).color(p.text_muted))
-                    .child(
-                        el().w_full()
-                            .px(10.0)
-                            .py(8.0)
-                            .radius(8.0)
-                            .fill(p.bg)
-                            .border(1.0, p.border)
-                            .child(single_input(
-                                format!("snip-var/{idx}"),
-                                edit_ref,
-                                k.clone(),
-                                p,
-                                false,
-                                move |st| &mut st.edits.snippet_vars[idx],
-                            )),
-                    ),
-            );
-        }
-        return Some(backdrop(
-            col()
-                .w_full()
-                .max_w(420.0)
-                .padding(18.0)
-                .radius(18.0)
-                .fill(p.surface)
-                .border(1.0, p.border)
-                .gap(12.0)
-                .child(text(format!("Run: {}", sp.label)).font(ts(17.0, 700.0)).color(p.text))
-                .child(fields)
-                .child(
-                    row()
-                        .w_full()
-                        .gap(8.0)
-                        .justify_between()
-                        .child(
-                            el().px(12.0)
-                                .py(9.0)
-                                .radius(9.0)
-                                .fill(p.surface_elevated)
-                                .on_press(|st: &mut State| st.snippet_prompt = None)
-                                .child(text("Cancel").color(p.text_muted)),
-                        )
-                        .child(
-                            el().px(16.0)
-                                .py(9.0)
-                                .radius(9.0)
-                                .fill(p.accent)
-                                .on_press(|st: &mut State| {
-                                    if let Some(pr) = &mut st.snippet_prompt {
-                                        for (i, (_, v)) in pr.vars.iter_mut().enumerate() {
-                                            if let Some(e) = st.edits.snippet_vars.get(i) {
-                                                *v = e.text.clone();
-                                            }
-                                        }
-                                    }
-                                    st.submit_snippet_prompt();
-                                })
-                                .child(text("Run").font(ts(13.0, 700.0)).color(p.accent_text)),
-                        ),
-                ),
-        ));
+    if let Some(prompt) = &s.library.snippets.prompt {
+        return Some(super::snippets::snippet_prompt_modal(prompt, ui));
     }
 
     if let Some(dialog) = super::zellij_ui::zellij_dialog_modal(s, p) {

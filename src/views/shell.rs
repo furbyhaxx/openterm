@@ -90,7 +90,9 @@ fn tab_screen(s: &State, ui: &Ui) -> El {
 fn page_screen(s: &State, page: Page, ui: &Ui) -> El {
     match page {
         Page::HostEditor | Page::GroupEditor | Page::Discovery => super::vault::page(s, page, ui),
-        Page::KeyDetail(_) | Page::KeyEditor | Page::KnownHosts => super::keychain::page(s, page, ui),
+        Page::KeyDetail(_) | Page::KeyEditor | Page::LoginEditor(_) | Page::KnownHosts => {
+            super::keychain::page(s, page, ui)
+        }
         Page::SnippetEditor => super::snippets::page(s, page, ui),
         Page::ForwardEditor => super::forwarding::page(s, page, ui),
         Page::LogDetail(_) => super::logs::page(s, page, ui),
