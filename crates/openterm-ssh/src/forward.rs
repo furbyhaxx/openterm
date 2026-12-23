@@ -1,13 +1,13 @@
-use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
 
 use openterm_core::{ForwardKind, PortForwardRule};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpListener;
 use tokio::sync::watch;
 
-use crate::session::{open_authenticated_session, SshConnectSpec};
 use crate::SshError;
+use crate::session::{SshConnectSpec, open_authenticated_session};
 
 #[derive(Clone, Debug, Default)]
 pub struct ForwardStats {
@@ -46,67 +46,47 @@ pub async fn spawn_port_forward(
     let rx_bytes = Arc::new(AtomicU64::new(0));
 
     match rule.kind {
-        ForwardKind::Local => {
+        ForwardKind::Local | ForwardKind::DynamicSocks5 => {
             let listener = TcpListener::bind((rule.bind_host.as_str(), rule.bind_port)).await?;
             let tx_c = Arc::clone(&tx_bytes);
             let rx_c = Arc::clone(&rx_bytes);
-            tokio::spawn(async move {
-                loop {
-                    tokio::select! {
-                        _ = cancel_rx.changed() => break,
-                        accepted = listener.accept() => {
-                            let Ok((mut tcp, _)) = accepted else { break };
-                            let sess = Arc::clone(&session);
-                            let th = rule.target_host.clone();
-                            let tp = u32::from(rule.target_port);
-                            let txb = Arc::clone(&tx_c);
-                            let rxb = Arc::clone(&rx_c);
-                            tokio::spawn(async move {
-                                if let Ok(ch) = sess.channel_open_direct_tcpip(&th, tp, "127.0.0.1", 0).await {
-                                    let mut stream = ch.into_stream();
-                                    if let Ok((tx, rx)) = tokio::io::copy_bidirectional(&mut tcp, &mut stream).await {
-                                        txb.fetch_add(tx, Ordering::Relaxed);
-                                        rxb.fetch_add(rx, Ordering::Relaxed);
-                                    }
-                                }
-                            });
+            let fixed =
+                (rule.kind == ForwardKind::Local).then_some((rule.target_host, rule.target_port));
+            tokio::spawn(serve(listener, cancel_rx, move |mut tcp| {
+                let session = Arc::clone(&session);
+                let target = fixed.clone();
+                let tx_bytes = Arc::clone(&tx_c);
+                let rx_bytes = Arc::clone(&rx_c);
+                async move {
+                    let (host, port) = match target {
+                        Some(target) => target,
+                        None => match socks5_handshake(&mut tcp).await {
+                            Ok(target) => target,
+                            Err(_) => return,
+                        },
+                    };
+                    if let Ok(ch) = session
+                        .channel_open_direct_tcpip(&host, u32::from(port), "127.0.0.1", 0)
+                        .await
+                    {
+                        let mut stream = ch.into_stream();
+                        if let Ok((tx, rx)) =
+                            tokio::io::copy_bidirectional(&mut tcp, &mut stream).await
+                        {
+                            tx_bytes.fetch_add(tx, Ordering::Relaxed);
+                            rx_bytes.fetch_add(rx, Ordering::Relaxed);
                         }
                     }
                 }
-            });
-        }
-        ForwardKind::DynamicSocks5 => {
-            let listener = TcpListener::bind((rule.bind_host.as_str(), rule.bind_port)).await?;
-            let tx_c = Arc::clone(&tx_bytes);
-            let rx_c = Arc::clone(&rx_bytes);
-            tokio::spawn(async move {
-                loop {
-                    tokio::select! {
-                        _ = cancel_rx.changed() => break,
-                        accepted = listener.accept() => {
-                            let Ok((mut tcp, _)) = accepted else { break };
-                            let sess = Arc::clone(&session);
-                            let txb = Arc::clone(&tx_c);
-                            let rxb = Arc::clone(&rx_c);
-                            tokio::spawn(async move {
-                                if let Ok((target_host, target_port)) = socks5_handshake(&mut tcp).await
-                                    && let Ok(ch) = sess.channel_open_direct_tcpip(&target_host, u32::from(target_port), "127.0.0.1", 0).await {
-                                        let mut stream = ch.into_stream();
-                                        if let Ok((tx, rx)) = tokio::io::copy_bidirectional(&mut tcp, &mut stream).await {
-                                            txb.fetch_add(tx, Ordering::Relaxed);
-                                            rxb.fetch_add(rx, Ordering::Relaxed);
-                                        }
-                                    }
-                            });
-                        }
-                    }
-                }
-            });
+            }));
         }
         ForwardKind::Remote => {
             let bind_host = rule.bind_host.clone();
             let bind_port = u32::from(rule.bind_port);
-            let _ = session.tcpip_forward(&bind_host, bind_port).await;
+            session
+                .tcpip_forward(&bind_host, bind_port)
+                .await
+                .map_err(|e| SshError::Ssh(e.to_string()))?;
             tokio::spawn(async move {
                 let _ = cancel_rx.changed().await;
                 let _ = session.cancel_tcpip_forward(&bind_host, bind_port).await;
@@ -119,6 +99,56 @@ pub async fn spawn_port_forward(
         tx_bytes,
         rx_bytes,
     })
+}
+
+async fn serve<F: Future<Output = ()> + Send + 'static>(
+    listener: TcpListener,
+    mut cancel: watch::Receiver<bool>,
+    connection: impl Fn(tokio::net::TcpStream) -> F,
+) {
+    // JoinSet aborts active tunnels and unfinished SOCKS handshakes when the listener stops.
+    let mut streams = tokio::task::JoinSet::new();
+    loop {
+        tokio::select! {
+            biased;
+            _ = cancel.changed() => break,
+            _ = streams.join_next(), if !streams.is_empty() => {}
+            accepted = listener.accept() => {
+                let Ok((tcp, _)) = accepted else { break };
+                streams.spawn(connection(tcp));
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+#[tokio::test]
+async fn stopping_forward_closes_established_streams() {
+    use tokio::time::{Duration, timeout};
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = listener.local_addr().unwrap();
+    let (cancel_tx, cancel_rx) = watch::channel(false);
+    let handle = ForwardHandle {
+        cancel_tx,
+        tx_bytes: Arc::default(),
+        rx_bytes: Arc::default(),
+    };
+    let server = tokio::spawn(serve(listener, cancel_rx, |mut tcp| async move {
+        tcp.write_all(b"ready").await.unwrap();
+        let _ = tcp.read_u8().await;
+    }));
+    let mut client = tokio::net::TcpStream::connect(address).await.unwrap();
+    let mut buf = [0; 5];
+    client.read_exact(&mut buf).await.unwrap();
+    handle.stop();
+    server.await.unwrap();
+    assert_eq!(
+        timeout(Duration::from_secs(1), client.read(&mut buf))
+            .await
+            .unwrap()
+            .unwrap(),
+        0
+    );
 }
 
 async fn socks5_handshake(tcp: &mut tokio::net::TcpStream) -> std::io::Result<(String, u16)> {
@@ -149,11 +179,17 @@ async fn socks5_handshake(tcp: &mut tokio::net::TcpStream) -> std::io::Result<(S
             tcp.read_exact(&mut ip).await?;
             std::net::Ipv6Addr::from(ip).to_string()
         }
-        _ => return Err(std::io::Error::new(std::io::ErrorKind::InvalidData, "unsupported atyp")),
+        _ => {
+            return Err(std::io::Error::new(
+                std::io::ErrorKind::InvalidData,
+                "unsupported atyp",
+            ));
+        }
     };
     let mut port_buf = [0u8; 2];
     tcp.read_exact(&mut port_buf).await?;
     let port = u16::from_be_bytes(port_buf);
-    tcp.write_all(&[0x05, 0x00, 0x00, 0x01, 0, 0, 0, 0, 0, 0]).await?;
+    tcp.write_all(&[0x05, 0x00, 0x00, 0x01, 0, 0, 0, 0, 0, 0])
+        .await?;
     Ok((host, port))
 }
