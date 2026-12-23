@@ -794,10 +794,8 @@ impl State {
             self.settings_ui.sync.path = TextEdit::new(&self.vault.sync.remote_path);
             let pass = self.import_wizard.vault_pass.text.clone();
             if !review.source.vaults.is_empty() && !pass.is_empty() {
-                self.settings_ui.sync.load_passphrase(pass.clone());
-                if !self.demo_scene {
-                    crate::platform::store_sync_passphrase_in_background(pass);
-                }
+                self.settings_ui.sync.load_passphrase(pass);
+                self.keep_sync_passphrase();
             }
             notes.push("Set as the vault sync target in Settings.".into());
         }

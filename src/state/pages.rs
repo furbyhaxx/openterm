@@ -71,13 +71,9 @@ impl State {
         self.vault_section = section;
     }
 
-    /// Closes `page`, asking first when that would lose typed changes.
-    fn leave_page(&mut self, page: Page) {
-        if page == Page::ImportWizard {
-            self.wizard_back();
-            return;
-        }
-        let dirty = match page {
+    /// Whether `page` holds typed changes that are not saved.
+    fn page_dirty(&self, page: Page) -> bool {
+        match page {
             Page::HostEditor | Page::GroupEditor => self.hosts_page_dirty(page),
             Page::KeyEditor
             | Page::KeyDetail(_)
@@ -86,17 +82,36 @@ impl State {
             | Page::ForwardEditor => self.library_page_dirty(page),
             Page::FilePreview => self.preview_dirty(),
             _ => false,
-        };
-        if dirty {
-            self.ask_confirm(
-                Confirm::new(
-                    "Discard changes?",
-                    "What you typed here is not saved yet.",
-                    "Discard",
-                    |s, _| s.close_page(),
-                )
-                .danger(),
-            );
+        }
+    }
+
+    fn ask_discard(&mut self, then: impl Fn(&mut State, &mut Tx) + 'static) {
+        self.ask_confirm(
+            Confirm::new("Discard changes?", "What you typed here is not saved yet.", "Discard", then).danger(),
+        );
+    }
+
+    /// Runs `go`, which leaves the open pages for somewhere else. Typed changes on one of them
+    /// are only given up after the user says so.
+    pub fn leaving(&mut self, tx: &mut Tx, go: impl Fn(&mut State, &mut Tx) + 'static) {
+        if self.pages.iter().any(|&page| self.page_dirty(page)) {
+            self.ask_discard(move |s, tx| {
+                s.pages.clear();
+                go(s, tx);
+            });
+        } else {
+            go(self, tx);
+        }
+    }
+
+    /// Closes `page`, asking first when that would lose typed changes.
+    fn leave_page(&mut self, page: Page) {
+        if page == Page::ImportWizard {
+            self.wizard_back();
+            return;
+        }
+        if self.page_dirty(page) {
+            self.ask_discard(|s, _| s.close_page());
         } else {
             self.close_page();
         }

@@ -111,9 +111,17 @@ impl State {
         let ui = &mut self.settings_ui.sync;
         if ui.passphrase.text != ui.applied_passphrase {
             ui.applied_passphrase = ui.passphrase.text.clone();
-            crate::platform::store_sync_passphrase_in_background(ui.applied_passphrase.clone());
+            self.keep_sync_passphrase();
         }
         true
+    }
+
+    /// Keeps the passphrase in use for the next start; an empty one is forgotten.
+    pub(super) fn keep_sync_passphrase(&mut self) {
+        let passphrase = Some(self.settings_ui.sync.applied_passphrase.as_str()).filter(|p| !p.is_empty());
+        if let Some(Err(why)) = self.storage.as_ref().map(|s| s.save_sync_passphrase(passphrase)) {
+            self.notify_error(format!("The sync passphrase could not be saved: {why}"));
+        }
     }
 
     /// Turns sync on with the form's values, or syncs again; the first run also creates the file.
@@ -189,12 +197,12 @@ impl State {
         self.vault.sync.enabled = false;
         self.vault.sync.last_synced_at = None;
         self.persist_vault();
-        crate::platform::forget_sync_passphrase_in_background();
         let ui = &mut self.settings_ui.sync;
         ui.status = SyncStatus::Idle;
         ui.passphrase = secret_edit("");
         ui.applied_passphrase.clear();
         ui.errors = Default::default();
+        self.keep_sync_passphrase();
     }
 }
 

@@ -55,7 +55,10 @@ fn main_column(s: &State, sess: &TerminalSession, cx: &Cx<State>, ui: &Ui) -> Ve
         parts.push(search_bar(s, sess, ui));
     }
     parts.push(terminal_area(s, sess, cx, ui));
-    if s.vault.settings.zellij_bar_enabled && (sess.zellij.detected || sess.zellij.active_session.is_some()) {
+    let attached = sess.zellij.active_session.is_some();
+    // The offer to attach gives its place to the output while the user types.
+    let offered = sess.zellij.detected && !(s.soft_keyboard && s.soft_keyboard_seen);
+    if s.vault.settings.zellij_bar_enabled && (attached || offered) {
         parts.push(zellij_bar(sess, ui));
     }
     parts

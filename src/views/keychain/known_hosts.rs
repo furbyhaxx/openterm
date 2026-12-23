@@ -1,11 +1,12 @@
-use hobel::{row, text, El};
+use hobel::{col, text, El};
 use hobel_icons as icons;
 use openterm_core::KnownHostEntry;
 
 use crate::state::State;
 use crate::theme::Ui;
+use crate::views::library_parts::more_button;
 use crate::views::ui::{
-    callout, empty_state, group, icon_button, list_row, mono, page, page_header, ts, BadgeTone, SearchField,
+    callout, empty_state, group, list_row, mono, page, page_header, ts, BadgeTone, SearchField,
 };
 
 /// Lists longer than this get a search field.
@@ -68,27 +69,18 @@ pub fn known_hosts_page(s: &State, ui: &Ui) -> El {
 
 fn known_row(k: &KnownHostEntry, ui: &Ui) -> El {
     let id = k.id;
-    let detail = row()
-        .gap(8.0)
-        .items_center()
+    let detail = col()
+        .w_full()
+        .gap(2.0)
         .child(text(k.algorithm.clone()).font(ts(12.5, 400.0)).color(ui.text_muted))
-        .child(
-            text(k.fingerprint_sha256.clone())
-                .font(mono(12.0, 400.0))
-                .color(ui.text_subtle)
-                .truncate(),
-        );
+        .child(text(k.fingerprint_sha256.clone()).font(mono(12.0, 400.0)).color(ui.text_muted).wrap());
     list_row(format!("known-row/{id}"), k.host_pattern.clone(), ui)
         .icon(&icons::SHIELD_CHECK)
         .detail_el(detail)
         .trailing(
-            icon_button(
-                format!("known-remove/{id}"),
-                &icons::TRASH_2,
-                format!("Remove {}", k.host_pattern),
-                ui,
-            )
-            .on_press(move |s: &mut State| s.remove_known_host(id)),
+            more_button(format!("known-more/{id}"), format!("More for {}", k.host_pattern), ui)
+                .on_press(move |s: &mut State| s.open_known_host_menu(id)),
         )
-        .build_static()
+        .build()
+        .on_press(move |s: &mut State| s.open_known_host_menu(id))
 }

@@ -8,7 +8,7 @@ use super::edit_keyboard;
 use crate::state::State;
 use crate::theme::Ui;
 use crate::views::ui::{
-    button, card, chip, enabled, form_field, group, icon_button, list_row, mono, page as page_frame, page_header, pressable,
+    button, card, chip, enabled, form_field, group, icon_button, list_row, mono, page as page_frame, page_header, pressable_on,
     section_label, ts, Tone, GUTTER,
 };
 
@@ -183,14 +183,14 @@ fn catalog(s: &State, ui: &Ui) -> El {
 
 fn key_chip(gi: usize, ki: usize, key: BarKey, on_bar: bool, ui: &Ui) -> El {
     let (toggled, label) = (key.clone(), key.label());
-    let mut chip = pressable(
+    let mut chip = pressable_on(
+            if on_bar { ui.term_tab_bg } else { ui.term_key_bg },
         el().key(format!("kb-add/{gi}/{ki}"))
             .min_w(44.0)
             .min_h(44.0)
             .px(12.0)
             .radius(10.0)
             .center()
-            .fill(if on_bar { ui.term_tab_bg } else { ui.term_key_bg })
             .label(format!("{} ({})", key.description(), if on_bar { "on the bar" } else { "off the bar" })),
         ui,
     )

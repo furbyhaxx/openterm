@@ -10,6 +10,9 @@ use crate::views::ui::{button, icon_el, ts, Tone};
 /// The banner for the staged update, or nothing when there is none worth showing.
 pub fn update_banner(s: &State, ui: &Ui) -> Option<El> {
     let (release, _) = s.updater.ready_release()?;
+    if s.on_about_page(ui.wide) {
+        return None;
+    }
     let blocked = s.updater.staged.as_ref().is_some_and(|u| u.permission_needed);
     let (title, detail) = if blocked {
         (

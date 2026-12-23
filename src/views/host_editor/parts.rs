@@ -8,7 +8,7 @@ use openterm_core::{TerminalTheme, BUILTIN_THEMES};
 use crate::state::hosts_ui::FormSection;
 use crate::state::State;
 use crate::theme::{hex, Ui};
-use crate::views::ui::{icon_el, mono, pressable, section_label, ts, CONTROL_H, GUTTER, TOUCH};
+use crate::views::ui::{icon_el, mono, pressable, pressable_on, section_label, ts, CONTROL_H, GUTTER, TOUCH};
 
 /// A group of fields that stays open: a small heading over one surface.
 pub fn section(title: &str, body: Vec<El>, ui: &Ui) -> El {
@@ -102,7 +102,8 @@ pub fn bare_input(
 
 /// A removable word such as a tag.
 pub fn removable_chip(key: String, label: &str, remove_label: String, ui: &Ui) -> El {
-    pressable(
+    pressable_on(
+            ui.surface_elevated,
         row()
             .key(key)
             .shrink()
@@ -112,7 +113,6 @@ pub fn removable_chip(key: String, label: &str, remove_label: String, ui: &Ui) -
             .gap(8.0)
             .radius(22.0)
             .items_center()
-            .fill(ui.surface_elevated)
             .label(remove_label.clone())
             .help(remove_label),
         ui,
@@ -152,7 +152,8 @@ pub fn theme_cards(
 
 fn theme_card(key: String, name: &str, selected: bool, preview: El, ui: &Ui) -> El {
     let border = if selected { ui.accent } else { ui.border_subtle };
-    pressable(
+    pressable_on(
+            ui.surface_elevated,
         col()
             .key(key)
             .w(116.0)
@@ -160,7 +161,6 @@ fn theme_card(key: String, name: &str, selected: bool, preview: El, ui: &Ui) -> 
             .padding(8.0)
             .gap(6.0)
             .radius(12.0)
-            .fill(ui.surface_elevated)
             .border(if selected { 2.0 } else { 1.0 }, border)
             .role("radio")
             .checked(selected)

@@ -43,9 +43,10 @@ fn form(s: &State, ui: &Ui, saved: bool) -> El {
     }
     let typed = &sync.passphrase.text;
     let hint = match passphrase_strength(typed) {
-        _ if saved && *typed == sync.applied_passphrase => {
+        _ if saved && !typed.is_empty() && *typed == sync.applied_passphrase => {
             "Saved on this device. Every device that syncs needs the same passphrase.".to_owned()
         }
+        Strength::Empty if saved => "Enter the passphrase of the synced file.".to_owned(),
         Strength::Empty => format!(
             "Use at least {MIN_PASSPHRASE} characters. This passphrase is the only thing that protects the synced file, so longer is better."
         ),
@@ -68,6 +69,7 @@ fn form(s: &State, ui: &Ui, saved: bool) -> El {
                 &mut s.settings_ui.sync.passphrase
             })
             .secret(|s| &mut s.settings_ui.sync.passphrase)
+            .input(|i| i.on_change(|s: &mut State, _| s.settings_ui.sync.errors.passphrase = None))
             .help(hint)
             .error(errors.passphrase.clone())
             .build(),
@@ -143,7 +145,7 @@ fn set_up(s: &State, ui: &Ui) -> Vec<El> {
         group(
             vec![list_row("sync-off", "Turn off sync", ui)
                 .icon(&icons::CLOUD_OFF)
-                .detail("Your vault stays here. The file on the server is kept.")
+                .wrapped_detail("Your vault stays here. The file on the server is kept.")
                 .danger()
                 .build()
                 .on_press(State::ask_turn_off_sync)],

@@ -154,6 +154,8 @@ pub struct MergeReport {
     pub identities_merged: usize,
     pub snippets_merged: usize,
     pub forwards_merged: usize,
+    /// Server keys the merged vault trusts and the local one did not.
+    pub known_hosts_added: usize,
     pub tombstones_applied: usize,
 }
 
@@ -252,7 +254,17 @@ pub fn merge_vaults(local: &Vault, remote: &Vault, include_secrets: bool) -> (Va
     } else {
         (local.keys.clone(), 0, 0)
     };
-    let (snippets, sa, su) = merge_by_id(&local.snippets, &remote.snippets, &tomb_map, "snippet", |s| s.id, |s| s.updated_at);
+    // The same snippet under another id is not a second snippet.
+    let remote_snippets: Vec<_> = remote
+        .snippets
+        .iter()
+        .filter(|r| {
+            local.snippets.iter().any(|l| l.id == r.id)
+                || !local.snippets.iter().any(|l| l.label == r.label && l.script == r.script)
+        })
+        .cloned()
+        .collect();
+    let (snippets, sa, su) = merge_by_id(&local.snippets, &remote_snippets, &tomb_map, "snippet", |s| s.id, |s| s.updated_at);
     let (port_forwards, fa, fu) = merge_by_id(&local.port_forwards, &remote.port_forwards, &tomb_map, "forward", |f| f.id, |f| f.updated_at);
 
     let mut known_map: HashMap<(String, String), crate::KnownHostEntry> = HashMap::new();
@@ -270,12 +282,16 @@ pub fn merge_vaults(local: &Vault, remote: &Vault, include_secrets: bool) -> (Va
             .or_insert_with(|| kh.clone());
     }
     let known_hosts: Vec<_> = known_map.into_values().collect();
-
-    let (settings, updated_at) = if remote.updated_at > local.updated_at {
-        (local.settings.clone(), remote.updated_at)
-    } else {
-        (local.settings.clone(), local.updated_at)
+    let trusted = |k: &crate::KnownHostEntry| {
+        local
+            .known_hosts
+            .iter()
+            .any(|l| l.host_pattern == k.host_pattern && l.fingerprint_sha256 == k.fingerprint_sha256)
     };
+    let known_hosts_added = known_hosts.iter().filter(|k| !trusted(k)).count();
+
+    // Settings belong to the device.
+    let (settings, updated_at) = (local.settings.clone(), local.updated_at.max(remote.updated_at));
 
     let merged = Vault {
         schema_version: local.schema_version.max(remote.schema_version),
@@ -302,6 +318,7 @@ pub fn merge_vaults(local: &Vault, remote: &Vault, include_secrets: bool) -> (Va
         identities_merged: ia + iu,
         snippets_merged: sa + su,
         forwards_merged: fa + fu,
+        known_hosts_added,
         tombstones_applied: tombstones.len(),
     };
     (merged, report)

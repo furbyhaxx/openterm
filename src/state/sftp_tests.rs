@@ -12,7 +12,8 @@ use super::Load;
 use crate::state::notify::NoticeKind;
 use crate::state::overlays::{Confirm, Overlay, Picker};
 use crate::state::sftp_state::{Preview, PreviewBody, RetrySpec};
-use crate::state::{Page, State};
+use crate::state::shortcuts::Command;
+use crate::state::{MainTab, Page, State};
 
 const DIR: &str = "/mnt/pool1/data";
 
@@ -431,6 +432,20 @@ fn leaving_a_preview_with_unsaved_edits_asks_before_discarding() {
     assert_eq!(confirm(&s).title, "Discard changes?");
     s.overlay_confirm(&mut Tx::default());
     assert_eq!(s.page(), None);
+}
+
+#[test]
+fn a_shortcut_away_from_unsaved_edits_asks_before_discarding() {
+    let (mut s, tab, _) = demo();
+    open_text(&mut s, tab, true, "a");
+    s.edits.sftp_editor = TextEdit::new("b");
+
+    s.run_command(Command::ShowSettings, &mut Tx::default());
+
+    assert_eq!(s.page(), Some(Page::FilePreview));
+    assert_eq!(confirm(&s).title, "Discard changes?");
+    s.overlay_confirm(&mut Tx::default());
+    assert_eq!((s.page(), s.main_tab), (None, MainTab::Settings));
 }
 
 #[test]

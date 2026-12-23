@@ -9,7 +9,7 @@ use uuid::Uuid;
 use crate::state::{State, TerminalSession};
 use crate::theme::Ui;
 use crate::views::terminal_header::{bar_h, tool_button};
-use crate::views::ui::{badge, border_top, icon_el, mono, pressable, ts, BadgeTone};
+use crate::views::ui::{badge, border_top, icon_el, mono, pressable, pressable_on, ts, BadgeTone};
 
 pub fn press_action(sid: Uuid, action: ZellijAction) -> impl Fn(&mut State) + 'static {
     move |st: &mut State| st.zellij_run(sid, action.clone())
@@ -32,7 +32,8 @@ pub fn action_chip(
     } else {
         ui.text
     };
-    pressable(
+    pressable_on(
+            if on { ui.accent_soft } else { ui.surface_elevated },
         row()
             .key(key)
             .shrink()
@@ -42,7 +43,6 @@ pub fn action_chip(
             .radius(10.0)
             .items_center()
             .justify_center()
-            .fill(if on { ui.accent_soft } else { ui.surface_elevated })
             .label(label),
         ui,
     )
@@ -58,7 +58,8 @@ fn session_chip(sess: &TerminalSession, ui: &Ui) -> El {
         (None, Some(name)) => (format!("{name}…"), ui.warning),
         (None, None) => ("Attach".to_owned(), ui.text_muted),
     };
-    pressable(
+    pressable_on(
+            ui.surface_elevated,
         row()
             .key("zj-session-chip")
             .shrink()
@@ -68,7 +69,6 @@ fn session_chip(sess: &TerminalSession, ui: &Ui) -> El {
             .gap(6.0)
             .radius(10.0)
             .items_center()
-            .fill(ui.surface_elevated)
             .label("Zellij sessions"),
         ui,
     )

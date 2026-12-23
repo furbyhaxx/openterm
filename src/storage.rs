@@ -24,6 +24,7 @@ const BACKUP_FILE: &str = "vault.otv.bak";
 const LEGACY_FILE: &str = "vault.json";
 pub(crate) const KEY_FILE: &str = "device.key";
 const LOCAL_FILE: &str = "local.json";
+const SYNC_FILE: &str = "sync.otk";
 const LOG_DIR: &str = "logs";
 const CRED_DEVICE_KEY: &str = "device_key";
 
@@ -174,6 +175,27 @@ impl Storage {
 
     pub fn delete_log(&self, id: Uuid) {
         let _ = fs::remove_file(log_path(&self.dir, id));
+    }
+
+    /// Keeps the passphrase of the synced file, sealed with the device key like the vault.
+    /// `None` forgets it.
+    pub fn save_sync_passphrase(&self, passphrase: Option<&str>) -> Result<(), String> {
+        let path = self.dir.join(SYNC_FILE);
+        let Some(passphrase) = passphrase else {
+            return match fs::remove_file(path) {
+                Err(e) if e.kind() != io::ErrorKind::NotFound => Err(e.to_string()),
+                _ => Ok(()),
+            };
+        };
+        let key = self.key.as_ref().ok_or("The device key is missing.")?;
+        let sealed = seal_with_device_key(passphrase.as_bytes(), key).map_err(|e| e.to_string())?;
+        write_private(&path, &sealed).map_err(|e| e.to_string())
+    }
+
+    pub fn sync_passphrase(&self) -> Option<String> {
+        let sealed = fs::read(self.dir.join(SYNC_FILE)).ok()?;
+        let plain = open_with_device_key(&sealed, self.key.as_ref()?).ok()?;
+        String::from_utf8(plain.to_vec()).ok()
     }
 
     pub fn local_state(&self) -> LocalState {

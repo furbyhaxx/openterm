@@ -34,11 +34,12 @@ pub fn mount(s: &State, ui: &Ui, cx: &mut Cx<State>) {
 
 fn confirm(c: &Confirm, ui: &Ui) -> Dialog {
     let tone = if c.danger { Tone::Danger } else { Tone::Primary };
+    let ok = button("confirm-ok", c.confirm_label.clone(), tone, ui)
+        .on_press_tx(|s: &mut State, tx| s.overlay_confirm(tx));
     Dialog::new("confirm", c.title.clone())
         .description(c.body.clone())
         .footer(footer(
-            button("confirm-ok", c.confirm_label.clone(), tone, ui)
-                .on_press_tx(|s: &mut State, tx| s.overlay_confirm(tx)),
+            if c.danger { ok } else { ok.default_button() },
             ui,
         ))
 }
@@ -119,6 +120,7 @@ fn picker(p: &Picker, search: &TextEdit, ui: &Ui) -> Dialog {
                 .checked(selected),
             ui,
         )
+        .focus_ring(2.0, -2.0, ui.accent)
         .on_press_tx(move |s: &mut State, tx| s.overlay_pick(&id, tx));
         if p.searchable && !ui.touch && i == p.cursor {
             r = r.fill(ui.surface_pressed);
@@ -175,6 +177,7 @@ fn actions(a: &ActionSheet, ui: &Ui) -> Dialog {
                     .label(item.label.clone()),
                 ui,
             )
+            .focus_ring(2.0, -2.0, ui.accent)
             .on_press_tx(move |s: &mut State, tx| s.overlay_action(i, tx))
             .child(icon_el(item.icon, 20.0, if item.danger { ui.danger } else { ui.text_muted }))
             .child(text(item.label.clone()).font(ts(15.0, 500.0)).color(ink).truncate()),

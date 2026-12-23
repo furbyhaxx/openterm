@@ -71,40 +71,42 @@ impl Default for Vault {
     }
 }
 
+/// The snippets a new vault starts with. Their ids are the same everywhere, so merging two vaults
+/// does not double them. They are older than any edit, so an edited or deleted one wins over the
+/// original in a newer vault.
 fn default_snippets() -> Vec<Snippet> {
-    let now = Utc::now();
     vec![
         Snippet {
-            id: Uuid::new_v4(),
+            id: Uuid::from_u128(0x6f70656e_7465_726d_8000_0000_0000_0001),
             label: "System overview".into(),
             script: "uname -a && uptime && df -h / && free -h".into(),
             folder: Some("Diagnostics".into()),
             tags: vec!["linux".into()],
-            updated_at: now,
+            updated_at: DateTime::UNIX_EPOCH,
         },
         Snippet {
-            id: Uuid::new_v4(),
+            id: Uuid::from_u128(0x6f70656e_7465_726d_8000_0000_0000_0002),
             label: "Zellij sessions".into(),
             script: "zellij list-sessions".into(),
             folder: Some("Zellij".into()),
             tags: vec!["zellij".into()],
-            updated_at: now,
+            updated_at: DateTime::UNIX_EPOCH,
         },
         Snippet {
-            id: Uuid::new_v4(),
+            id: Uuid::from_u128(0x6f70656e_7465_726d_8000_0000_0000_0003),
             label: "Tail journal".into(),
             script: "journalctl -u {{unit}} -n 100 --no-pager -f".into(),
             folder: Some("Logs".into()),
             tags: vec!["systemd".into()],
-            updated_at: now,
+            updated_at: DateTime::UNIX_EPOCH,
         },
         Snippet {
-            id: Uuid::new_v4(),
+            id: Uuid::from_u128(0x6f70656e_7465_726d_8000_0000_0000_0004),
             label: "Docker ps".into(),
             script: "docker ps --format 'table {{.Names}}\\t{{.Status}}\\t{{.Ports}}'".into(),
             folder: Some("Diagnostics".into()),
             tags: vec!["docker".into()],
-            updated_at: now,
+            updated_at: DateTime::UNIX_EPOCH,
         },
     ]
 }

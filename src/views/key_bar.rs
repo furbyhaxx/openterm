@@ -8,7 +8,7 @@ use uuid::Uuid;
 
 use crate::state::{modifier_phase, ModPhase, State, StickyMod, TerminalSession};
 use crate::theme::Ui;
-use crate::views::ui::{border_top, icon_el, mono, pressable, ts};
+use crate::views::ui::{border_top, icon_el, mono, pressable_on, ts};
 
 /// Height of a key; the bar around it adds a little padding.
 pub const KEY_H: f32 = 44.0;
@@ -129,14 +129,14 @@ pub fn key_cell(id: String, key: &BarKey, look: Look, grow: bool, ui: &Ui, sid: 
         Look::Locked => (ui.accent_fill, ui.accent_text),
     };
     let tap = key.clone();
-    let mut cell = pressable(
+    let mut cell = pressable_on(
+            fill,
         col()
             .key(id)
             .h(KEY_H)
             .min_w(KEY_MIN_W)
             .px(12.0)
             .radius(10.0)
-            .fill(fill)
             .center()
             .label(key.description())
             .press_scale(0.94)
@@ -163,7 +163,8 @@ pub fn key_cell(id: String, key: &BarKey, look: Look, grow: bool, ui: &Ui, sid: 
 }
 
 fn customize_button(ui: &Ui, label: &'static str) -> El {
-    pressable(
+    pressable_on(
+            ui.accent_soft,
         row()
             .key("ek/customize")
             .h(KEY_H)
@@ -171,7 +172,6 @@ fn customize_button(ui: &Ui, label: &'static str) -> El {
             .gap(8.0)
             .radius(10.0)
             .items_center()
-            .fill(ui.accent_soft)
             .label("Customize keyboard")
             .preserve_focus_on_press(true),
         ui,

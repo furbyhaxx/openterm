@@ -4,7 +4,7 @@ use chrono::Utc;
 use openterm_core::{Host, SessionLog, Vault};
 use uuid::Uuid;
 
-use super::{set_aside_unreadable, KeyHome, Opened, Storage, BACKUP_FILE, KEY_FILE, LEGACY_FILE, VAULT_FILE};
+use super::{set_aside_unreadable, KeyHome, Opened, Storage, BACKUP_FILE, KEY_FILE, LEGACY_FILE, SYNC_FILE, VAULT_FILE};
 
 struct Dir(PathBuf);
 
@@ -115,4 +115,17 @@ fn a_plaintext_vault_from_v0_1_is_sealed_and_removed() {
     assert_eq!(storage.read_log(log_id).unwrap(), "uptime");
     let Opened::Loaded(v) = opened else { unreachable!() };
     assert!(v.session_logs[0].content.is_empty(), "log text lives in its own file");
+}
+
+#[test]
+fn the_sync_passphrase_comes_back_and_is_not_readable_on_disk() {
+    let dir = Dir::new();
+    let (storage, _) = dir.open();
+    storage.save_sync_passphrase(Some("correct horse")).unwrap();
+    let raw = std::fs::read(dir.0.join(SYNC_FILE)).unwrap();
+    assert!(!raw.windows(5).any(|w| w == b"horse"));
+    assert_eq!(dir.open().0.sync_passphrase().as_deref(), Some("correct horse"));
+    storage.save_sync_passphrase(None).unwrap();
+    storage.save_sync_passphrase(None).unwrap();
+    assert_eq!(dir.open().0.sync_passphrase(), None);
 }

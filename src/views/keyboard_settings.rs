@@ -55,7 +55,7 @@ pub fn section(s: &State, ui: &Ui) -> Vec<El> {
         "Extra keys",
         vec![list_row("kb-customize", "Key bar", ui)
             .icon(&icons::KEYBOARD)
-            .detail("Choose and order the keys above the keyboard")
+            .wrapped_detail("Choose and order the keys above the keyboard")
             .value(format!("{} keys", kb.keys.len()))
             .chevron()
             .build()

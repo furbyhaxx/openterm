@@ -7,8 +7,8 @@ use std::sync::Arc;
 use hobel::TextEdit;
 use openterm_core::{AppSettings, ImportSource, ImportSummary};
 
-use super::pages::SettingsPage;
-use super::State;
+use super::pages::{Page, SettingsPage};
+use super::{MainTab, State};
 use crate::storage::KEY_FILE;
 use crate::views::keyboard_settings::KeyboardEditor;
 
@@ -237,6 +237,14 @@ impl State {
     pub fn set_auto_update(&mut self, on: bool) {
         self.edit_settings(|s| s.auto_update_enabled = on);
         self.updater.enabled = on;
+    }
+
+    /// Whether the page that shows the update itself is on screen.
+    pub fn on_about_page(&self, wide: bool) -> bool {
+        match self.page() {
+            Some(page) => page == Page::Settings(SettingsPage::About),
+            None => wide && self.main_tab == MainTab::Settings && self.settings_ui.section == SettingsPage::About,
+        }
     }
 
     /// Shows a section of the settings: on the tab on wide windows, as a page elsewhere.

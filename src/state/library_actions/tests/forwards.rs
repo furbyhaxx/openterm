@@ -122,6 +122,7 @@ fn deleting_a_forward_stops_it_and_undo_brings_it_back_stopped_in_place() {
         active: true,
     });
     assert_eq!(s.forward_state(b), ForwardState::Running);
+    assert_eq!(s.open_connections(), 1);
 
     s.delete_forward(b);
 

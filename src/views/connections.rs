@@ -113,7 +113,7 @@ fn content(s: &State, ui: &Ui) -> Vec<El> {
 fn open_rows(s: &State, ui: &Ui) -> Vec<El> {
     let mut rows: Vec<El> = s.sessions.iter().map(|sess| session_row(sess, ui)).collect();
     rows.extend(s.sftp_tabs.iter().map(|tab| files_row(s, tab, ui)));
-    rows.extend(s.active_forwards.iter().map(|f| forward_row(s, f, ui)));
+    rows.extend(s.open_forwards().map(|f| forward_row(s, f, ui)));
     rows
 }
 

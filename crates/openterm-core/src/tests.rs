@@ -1,6 +1,7 @@
 use std::collections::HashMap;
 
 use chrono::{Duration, Utc};
+use uuid::Uuid;
 
 use super::*;
 use crate::ssh_config::config_to_hosts;
@@ -73,6 +74,32 @@ fn merges_vaults_with_lww_and_tombstones() {
     assert_eq!(merged.hosts.len(), 1);
     assert_eq!(merged.hosts[0].port, 2222);
     assert_eq!(report.hosts_updated, 1);
+}
+
+#[test]
+fn merging_a_new_vault_keeps_edited_snippets_and_the_settings_of_this_device() {
+    let mut local = Vault::default();
+    local.settings.terminal_font_size = 19;
+    local.snippets[0].script = "uptime".into();
+    local.snippets[0].updated_at = Utc::now();
+    let gone = local.snippets.remove(1).id;
+    local.tombstones.push(Tombstone { kind: "snippet".into(), id: gone, deleted_at: Utc::now() });
+    local.snippets[1].id = Uuid::new_v4();
+    let mut remote = Vault::default();
+    remote.updated_at = Utc::now() + Duration::seconds(60);
+    remote.known_hosts.push(KnownHostEntry {
+        id: Uuid::new_v4(),
+        host_pattern: "box".into(),
+        algorithm: "ssh-ed25519".into(),
+        fingerprint_sha256: "SHA256:abc".into(),
+        public_key_base64: String::new(),
+        trusted_at: Utc::now(),
+    });
+
+    let (merged, report) = merge_vaults(&local, &remote, true);
+    assert_eq!(merged.snippets, local.snippets);
+    assert_eq!(merged.settings, local.settings);
+    assert_eq!((report.snippets_merged, report.known_hosts_added), (0, 1));
 }
 
 #[test]

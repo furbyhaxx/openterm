@@ -143,12 +143,22 @@ impl<'a> SearchField<'a> {
     }
 }
 
-/// Hover, press and keyboard-focus looks for anything that can be pressed.
+/// Hover, press and keyboard-focus looks for anything that can be pressed. For an element with a
+/// colour of its own use [`pressable_on`].
 pub fn pressable(e: El, p: &Palette) -> El {
     e.hover_fill(p.hover)
         .press_fill(p.surface_pressed)
         .focus_ring(2.0, 1.0, p.accent)
+        .focusable(true)
+        .press_on_return()
         .cursor(Cursor::Pointer)
+}
+
+/// [`pressable`] on a filled element: hover and press shade the fill instead of replacing it.
+pub fn pressable_on(fill: Color, e: El, p: &Palette) -> El {
+    pressable(e.fill(fill), p)
+        .hover_fill(fill.mix(p.text, 0.05))
+        .press_fill(fill.mix(p.text, 0.12))
 }
 
 pub fn icon_el(glyph: &'static Icon, size: f32, color: Color) -> El {
@@ -232,9 +242,13 @@ fn button_with(
         .hover_fill(ui.hover)
         .press_scale(0.98)
         .focus_ring(2.0, 2.0, ui.accent)
+        .focusable(true)
+        .press_on_return()
         .cursor(Cursor::Pointer);
     if let Some(fill) = fill {
-        b = b.fill(fill);
+        // White labels need the darker shade, dark and light text the one towards the ink.
+        let shade = if ink == ui.accent_text { fill.mix(Color::BLACK, 0.2) } else { fill.mix(ui.text, 0.05) };
+        b = b.fill(fill).hover_fill(shade);
     }
     if let Some(glyph) = glyph {
         b = b.child(icon_el(glyph, 18.0, ink));
@@ -247,7 +261,7 @@ pub fn enabled(e: El, on: bool) -> El {
     if on {
         e
     } else {
-        e.opacity(0.45).disabled(true)
+        e.opacity(0.6).disabled(true)
     }
 }
 
@@ -255,7 +269,8 @@ pub fn enabled(e: El, on: bool) -> El {
 pub fn chip(key: impl Into<String>, glyph: Option<&'static Icon>, label: impl Into<String>, active: bool, ui: &Ui) -> El {
     let label = label.into();
     let ink = if active { ui.text } else { ui.text_muted };
-    let mut c = pressable(
+    let mut c = pressable_on(
+            if active { ui.accent_soft } else { ui.surface },
         row()
             .key(key)
             .shrink()
@@ -264,7 +279,6 @@ pub fn chip(key: impl Into<String>, glyph: Option<&'static Icon>, label: impl In
             .gap(7.0)
             .radius(22.0)
             .items_center()
-            .fill(if active { ui.accent_soft } else { ui.surface })
             .label(label.clone())
             .checked(active),
         ui,
@@ -390,6 +404,12 @@ impl ListRow<'_> {
                 .color(self.ui.text_muted)
                 .truncate(),
         );
+        self
+    }
+
+    /// A second line that explains and may take several lines.
+    pub fn wrapped_detail(mut self, detail: impl Into<String>) -> Self {
+        self.detail = Some(text(detail.into()).font(ts(13.0, 400.0)).color(self.ui.text_muted).wrap());
         self
     }
 
@@ -723,7 +743,8 @@ pub fn pick_field(
     ui: &Ui,
 ) -> PickField {
     let (label, value) = (label.into(), value.into());
-    let mut b = pressable(
+    let mut b = pressable_on(
+            ui.surface_elevated,
         row()
             .key(key)
             .w_full()
@@ -732,7 +753,6 @@ pub fn pick_field(
             .gap(10.0)
             .radius(10.0)
             .items_center()
-            .fill(ui.surface_elevated)
             .border(1.0, ui.border)
             .label(format!("{label}: {value}")),
         ui,

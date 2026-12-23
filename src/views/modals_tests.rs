@@ -4,6 +4,7 @@ use openterm_ssh::{HostKeyVerdict, PasswordPromptInfo};
 use tokio::sync::oneshot;
 use uuid::Uuid;
 
+use crate::state::overlays::{PickItem, Picker};
 use crate::state::{PendingPasswordPrompt, State};
 
 fn with_password_prompt(app: &mut TestApp<State>) -> oneshot::Receiver<Option<String>> {
@@ -111,4 +112,31 @@ fn the_typed_password_goes_to_the_connection_that_asked_and_enter_sends_it() {
     app.settle();
     assert_eq!(answer.try_recv().unwrap(), Some("hunter2".to_owned()));
     assert!(app.state().password_prompt.is_none());
+}
+
+fn picker_app(chosen: Option<&str>) -> TestApp<State> {
+    let items = vec![PickItem::new("one", "First"), PickItem::new("two", "Second")];
+    let mut picker = Picker::new("Key", items, |s, id, _| s.notify(id.to_owned()));
+    if let Some(id) = chosen {
+        picker = picker.selected(id);
+    }
+    let mut app = TestApp::new((420.0, 800.0), State::default(), crate::views::view);
+    app.state_mut().open_picker(picker);
+    app.settle();
+    app
+}
+
+#[test]
+fn a_picker_row_reached_with_tab_is_chosen_with_enter_or_space() {
+    for key in [Key::Enter, Key::Text(" ".into())] {
+        let mut app = picker_app(Some("one"));
+        app.press_key(Key::Tab);
+        app.press_key(Key::Tab);
+        app.settle();
+        assert!(app.key("pick/two").focus_visible);
+        app.press_key(key.clone());
+        app.settle();
+        let said: Vec<_> = app.state().notices.items().iter().map(|n| n.text.clone()).collect();
+        assert_eq!(said, ["two"], "{key:?}");
+    }
 }

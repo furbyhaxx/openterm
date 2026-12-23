@@ -32,7 +32,7 @@ fn tab(key: &'static str, glyph: &'static Icon, label: &'static str, active: boo
         ui,
     );
     if active {
-        t = t.fill(ui.accent_soft);
+        t = t.fill(ui.accent_soft).hover_fill(ui.accent_soft.mix(ui.text, 0.05));
     }
     t.child(icon_el(glyph, 18.0, ink))
         .child(text(label).font(ts(11.0, 600.0)).color(ink))

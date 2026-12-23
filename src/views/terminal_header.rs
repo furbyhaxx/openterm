@@ -44,7 +44,7 @@ pub fn tool_button(key: impl Into<String>, glyph: &'static hobel::Icon, label: &
         ui,
     );
     if on {
-        b = b.fill(ui.accent_soft);
+        b = b.fill(ui.accent_soft).hover_fill(ui.accent_soft.mix(ui.text, 0.05));
     }
     b.child(icon_el(glyph, 20.0, if on { ui.accent } else { ui.text_muted }))
 }

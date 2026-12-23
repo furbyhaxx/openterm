@@ -1,7 +1,7 @@
 //! The frame around every screen. Phones: bottom bar with three tabs, terminals full screen.
 //! Tablets and desktop: session tabs on top, a navigation rail on the left.
 
-use hobel::{col, el, row, text, Cx, El, Icon, Transition};
+use hobel::{col, el, row, text, Cx, El, Icon, Transition, Tx};
 use hobel_icons as icons;
 
 use crate::state::pages::Page;
@@ -178,6 +178,8 @@ fn nav_item(item: &NavItem, ui: &Ui) -> El {
         .hover_fill(ui.hover)
         .press_fill(ui.surface_pressed)
         .focus_ring(2.0, -3.0, ui.accent)
+        .focusable(true)
+        .press_on_return()
         .cursor(hobel::Cursor::Pointer)
         .child(pill)
         .child(
@@ -221,7 +223,7 @@ fn bottom_nav(s: &State, safe_bottom: f32, ui: &Ui) -> El {
         bar = bar.child(
             nav_item(&NavItem { key, label, icon, active, count }, ui)
                 .grow(1.0)
-                .on_press(move |s: &mut State| s.go_to_tab(tab)),
+                .on_press_tx(move |s: &mut State, tx: &mut Tx| s.leaving(tx, move |s, _| s.go_to_tab(tab))),
         );
     }
     bar
@@ -275,6 +277,8 @@ fn bar_button(key: &'static str, icon: &'static Icon, label: &'static str, on: b
         .hover_fill(p.surface_elevated)
         .press_fill(p.surface_elevated)
         .focus_ring(2.0, -2.0, p.accent)
+        .focusable(true)
+        .press_on_return()
         .cursor(hobel::Cursor::Pointer)
         .child(icon_el(icon, 20.0, if on { p.accent } else { p.text }))
 }
@@ -317,11 +321,13 @@ fn session_tabs(s: &State, ui: &Ui) -> El {
                 .fill(if active { ui.accent_soft } else { ui.nav_bg })
                 .hover_fill(ui.surface_elevated)
                 .focus_ring(2.0, -2.0, ui.accent)
+                .focusable(true)
+                .press_on_return()
                 .cursor(hobel::Cursor::Pointer)
                 .role("tab")
                 .checked(active)
                 .label(sess.title.clone())
-                .on_press(move |s: &mut State| s.show_session(id))
+                .on_press_tx(move |s: &mut State, tx: &mut Tx| s.leaving(tx, move |s, _| s.show_session(id)))
                 .child(status_mark(sess.status, 15.0, ui))
                 .child(
                     text(sess.title.clone())
@@ -337,6 +343,9 @@ fn session_tabs(s: &State, ui: &Ui) -> El {
                         .center()
                         .label(format!("Close {}", sess.title))
                         .hover_fill(ui.surface_pressed)
+                        .focus_ring(2.0, -4.0, ui.accent)
+                        .focusable(true)
+                        .press_on_return()
                         .on_press(move |s: &mut State| s.ask_close_session(id))
                         .child(icon_el(&icons::X, 15.0, ui.text_muted)),
                 ),
@@ -363,6 +372,8 @@ fn session_tabs(s: &State, ui: &Ui) -> El {
                 .fill(if in_app { ui.surface_elevated } else { ui.nav_bg })
                 .hover_fill(ui.surface_elevated)
                 .focus_ring(2.0, -2.0, ui.accent)
+                .focusable(true)
+                .press_on_return()
                 .cursor(hobel::Cursor::Pointer)
                 .role("tab")
                 .checked(in_app)
@@ -419,11 +430,11 @@ fn rail(s: &State, ui: &Ui) -> El {
     let slot = |e: El| e.w(RAIL_W - 12.0).h(58.0).shrink().radius(12.0);
     for (v, key, label, icon) in sections {
         let item = NavItem { key, label, icon, active: section(v), count: 0 };
-        rail = rail.child(slot(nav_item(&item, ui)).on_press(move |s: &mut State| s.go_to_section(v)));
+        rail = rail.child(slot(nav_item(&item, ui)).on_press_tx(move |s: &mut State, tx: &mut Tx| s.leaving(tx, move |s, _| s.go_to_section(v))));
     }
     for (tab, key, label, icon, count) in tabs {
         let item = NavItem { key, label, icon, active: s.main_tab == tab, count };
-        rail = rail.child(slot(nav_item(&item, ui)).on_press(move |s: &mut State| s.go_to_tab(tab)));
+        rail = rail.child(slot(nav_item(&item, ui)).on_press_tx(move |s: &mut State, tx: &mut Tx| s.leaving(tx, move |s, _| s.go_to_tab(tab))));
     }
     rail
 }

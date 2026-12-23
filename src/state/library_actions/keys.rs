@@ -412,6 +412,20 @@ impl State {
         self.notify_success(format!("{name} now signs in with this key."));
     }
 
+    pub fn open_known_host_menu(&mut self, id: Uuid) {
+        let Some(entry) = self.vault.known_hosts.iter().find(|k| k.id == id) else {
+            return;
+        };
+        let fingerprint = entry.fingerprint_sha256.clone();
+        let sheet = ActionSheet::new(entry.host_pattern.clone())
+            .detail(entry.fingerprint_sha256.clone())
+            .item(&icons::COPY, "Copy fingerprint", move |s, tx| {
+                s.copy_text(fingerprint.clone(), "Fingerprint copied.", tx);
+            })
+            .danger_item(&icons::TRASH_2, "Stop trusting this key", move |s, _| s.remove_known_host(id));
+        self.open_actions(sheet);
+    }
+
     pub fn remove_known_host(&mut self, id: Uuid) {
         let Some(pos) = self.vault.known_hosts.iter().position(|k| k.id == id) else {
             return;

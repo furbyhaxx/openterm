@@ -87,7 +87,11 @@ impl State {
             });
             let local = storage.local_state();
             let key_location = KeyLocation::detect(&key_dir);
-            let sync_passphrase = platform::load_sync_passphrase();
+            let sync_passphrase = storage.sync_passphrase().or_else(|| {
+                let old = platform::take_old_sync_passphrase()?;
+                storage.save_sync_passphrase(Some(&old)).ok();
+                Some(old)
+            });
             let local_ssh = platform::local_ssh_available();
             handle.update_if(move |s, tx| {
                 s.import_wizard.local_source = local_ssh;

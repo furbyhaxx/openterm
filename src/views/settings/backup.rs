@@ -180,6 +180,9 @@ fn counts(r: &MergeReport) -> Vec<(&'static hobel::Icon, String)> {
     if r.forwards_merged > 0 {
         rows.push((&icons::ARROW_UP_DOWN, n(r.forwards_merged, "port forward merged", "port forwards merged")));
     }
+    if r.known_hosts_added > 0 {
+        rows.push((&icons::SHIELD_CHECK, n(r.known_hosts_added, "server key will be trusted", "server keys will be trusted")));
+    }
     rows
 }
 
@@ -210,7 +213,7 @@ fn preview_view(s: &State, preview: &crate::state::settings_ui::BackupPreview, u
             .key("backup-preview")
             .w_full()
             .gap(8.0)
-            .child(section_label("This vault will change", ui))
+            .child(section_label(if nothing { "Result" } else { "This vault will change" }, ui))
             .child(group(list, ui)),
         group(
             vec![switch_row(

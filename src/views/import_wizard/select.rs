@@ -50,7 +50,10 @@ pub(super) fn select_step(w: &ImportWizard, ui: &Ui) -> (El, Option<El>) {
             }));
         }
         if let Some(kh) = &found.known_hosts {
-            let mut detail = format!("{} trusted host keys", kh.entries);
+            let mut detail = match kh.entries {
+            1 => "1 trusted host key".to_owned(),
+            n => format!("{n} trusted host keys"),
+        };
             if kh.hashed > 0 {
                 detail.push_str(&format!(" ({} hashed ones can't be used)", kh.hashed));
             }

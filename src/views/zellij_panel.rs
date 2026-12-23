@@ -8,7 +8,7 @@ use uuid::Uuid;
 
 use crate::state::{State, TerminalSession};
 use crate::theme::Ui;
-use crate::views::ui::{badge, icon_el, mono, pressable, section_label, ts, BadgeTone};
+use crate::views::ui::{badge, icon_el, mono, pressable, pressable_on, section_label, ts, BadgeTone};
 use crate::views::zellij_ui::{action_chip, mode_word, press_action};
 
 const ROW_H: f32 = 48.0;
@@ -99,14 +99,14 @@ fn resize_row(sid: Uuid, grow: bool, ui: &Ui) -> El {
         (&icons::ARROW_DOWN, "Down", "down"),
         (&icons::ARROW_RIGHT, "Right", "right"),
     ] {
-        let chip = pressable(
+        let chip = pressable_on(
+            ui.surface_elevated,
             row()
                 .key(format!("zjp-resize-{grow}-{direction}"))
                 .grow(1.0)
                 .h(44.0)
                 .radius(10.0)
                 .center()
-                .fill(ui.surface_elevated)
                 .label(format!("{} pane {label}", if grow { "Grow" } else { "Shrink" })),
             ui,
         )

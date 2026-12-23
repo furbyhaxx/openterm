@@ -9,7 +9,7 @@ use openterm_ssh::SftpClient;
 use uuid::Uuid;
 
 use super::overlays::{ActionSheet, Confirm};
-use super::{ConnectionStatus, MainTab, State};
+use super::{ConnectionStatus, State};
 
 fn describe(target: &QuickConnectTarget) -> String {
     let user = target
@@ -47,7 +47,10 @@ impl State {
             format!("{verb}?"),
             format!("A link wants to {what} {}.", describe(&target)),
             verb,
-            move |s, tx| s.connect_target(target.clone(), tx),
+            move |s, tx| {
+                let target = target.clone();
+                s.leaving(tx, move |s, tx| s.connect_target(target.clone(), tx));
+            },
         ));
     }
 
@@ -76,8 +79,11 @@ impl State {
                 &hobel_icons::TERMINAL,
                 format!("Paste into {title}"),
                 move |s, tx| {
-                    s.show_session(id);
-                    s.paste_into(id, &text, tx);
+                    let text = Arc::clone(&text);
+                    s.leaving(tx, move |s, tx| {
+                        s.show_session(id);
+                        s.paste_into(id, &text, tx);
+                    });
                 },
             );
         }
@@ -86,12 +92,14 @@ impl State {
             sheet = sheet.item(
                 &hobel_icons::SERVER,
                 format!("Connect to {}", describe(&target)),
-                move |s, tx| s.connect_target(target.clone(), tx),
+                move |s, tx| {
+                    let target = target.clone();
+                    s.leaving(tx, move |s, tx| s.connect_target(target.clone(), tx));
+                },
             );
         }
         if sheet.items.is_empty() {
             self.notify("Connect to a host first, then share the text again.");
-            self.go_to_tab(MainTab::Connections);
             return;
         }
         self.open_actions(sheet);
@@ -102,14 +110,16 @@ impl State {
             .detail("The file goes to /tmp on the server and its path is typed into the terminal.");
         for (id, title) in self.connected_sessions() {
             let (name, bytes) = (name.clone(), Arc::clone(&bytes));
-            sheet = sheet.item(&hobel_icons::UPLOAD, format!("Upload to {title}"), move |s, _| {
-                s.show_session(id);
-                s.upload_shared_file(id, name.clone(), Arc::clone(&bytes));
+            sheet = sheet.item(&hobel_icons::UPLOAD, format!("Upload to {title}"), move |s, tx| {
+                let (name, bytes) = (name.clone(), Arc::clone(&bytes));
+                s.leaving(tx, move |s, _| {
+                    s.show_session(id);
+                    s.upload_shared_file(id, name.clone(), Arc::clone(&bytes));
+                });
             });
         }
         if sheet.items.is_empty() {
             self.notify("Connect to a host first, then share the file again.");
-            self.go_to_tab(MainTab::Connections);
             return;
         }
         self.open_actions(sheet);

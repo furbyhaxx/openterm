@@ -111,7 +111,20 @@ impl State {
         }
     }
 
+    /// Runs a command; one that leads away from an editor with typed changes asks first.
     pub fn run_command(&mut self, command: Command, tx: &mut Tx) {
+        let stays = matches!(
+            command,
+            Command::Palette | Command::NewConnection | Command::LargerText | Command::SmallerText
+        );
+        if stays {
+            self.do_command(command, tx);
+        } else {
+            self.leaving(tx, move |s, tx| s.do_command(command, tx));
+        }
+    }
+
+    fn do_command(&mut self, command: Command, tx: &mut Tx) {
         match command {
             Command::Palette => self.open_palette(),
             Command::NewConnection => self.open_host_palette(),
@@ -243,12 +256,12 @@ impl State {
         let Some((kind, value)) = id.split_once(':') else { return };
         let uuid = value.parse::<Uuid>();
         match (kind, uuid) {
-            ("session", Ok(id)) => self.show_session(id),
-            ("host", Ok(id)) => self.connect_host(id, tx),
+            ("session", Ok(id)) => self.leaving(tx, move |s, _| s.show_session(id)),
+            ("host", Ok(id)) => self.leaving(tx, move |s, tx| s.connect_host(id, tx)),
             ("snippet", Ok(id)) => self.run_snippet_on_active(id),
             ("connect", _) => {
                 if let Ok(target) = parse_quick_connect(value) {
-                    self.connect_target(target, tx);
+                    self.leaving(tx, move |s, tx| s.connect_target(target.clone(), tx));
                 }
             }
             ("command", _) => {

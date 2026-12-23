@@ -5,12 +5,18 @@ use openterm_ssh::TransferStatus;
 use uuid::Uuid;
 
 use crate::state::overlays::Confirm;
-use crate::state::State;
+use crate::state::library_ui::ForwardState;
+use crate::state::{ActiveForward, State};
 
 impl State {
+    /// Forwards that run, start or failed; a stopped one is only listed under Forwards.
+    pub fn open_forwards(&self) -> impl Iterator<Item = &ActiveForward> {
+        self.active_forwards.iter().filter(|f| self.forward_state(f.rule.id) != ForwardState::Stopped)
+    }
+
     /// Terminals, file tabs and forwards the Connections tab lists.
     pub fn open_connections(&self) -> usize {
-        self.sessions.len() + self.sftp_tabs.len() + self.active_forwards.len()
+        self.sessions.len() + self.sftp_tabs.len() + self.open_forwards().count()
     }
 
     /// Closes a file tab. Running transfers stop with it, so that asks first.

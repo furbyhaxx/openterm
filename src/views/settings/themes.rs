@@ -6,7 +6,7 @@ use openterm_core::{find_theme, TerminalTheme, BUILTIN_THEMES};
 
 use crate::state::State;
 use crate::theme::{hex, Ui};
-use crate::views::ui::{badge, mono, page as page_frame, page_header, pressable, ts, BadgeTone};
+use crate::views::ui::{badge, mono, page as page_frame, page_header, pressable_on, ts, BadgeTone};
 
 /// A line of a shell prompt in the theme's colours, in the terminal's font.
 pub fn sample_line(t: &TerminalTheme, size: f32) -> El {
@@ -99,14 +99,14 @@ fn theme_card(t: &'static TerminalTheme, selected: bool, ui: &Ui) -> El {
         head = head.child(icon(&icons::CHECK, 20.0).color(ui.accent));
     }
     let id = t.id;
-    let mut card = pressable(
+    let mut card = pressable_on(
+            ui.surface,
         col()
             .key(format!("theme/{id}"))
             .w_full()
             .padding(12.0)
             .gap(10.0)
             .radius(14.0)
-            .fill(ui.surface)
             .role("radio")
             .checked(selected)
             .label(t.name),

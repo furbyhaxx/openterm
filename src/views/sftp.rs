@@ -20,7 +20,7 @@ use crate::state::{MainTab, State};
 use crate::theme::Ui;
 use crate::views::ui::{
     border_top, button, empty_state, group, icon_button, icon_button_colored, icon_el, icon_text_button, list_row,
-    pressable, screen_header, section_label, single_input, spinner, ts, vscroll, Tone, GUTTER, PAGE_MAX_W, TOUCH,
+    pressable, pressable_on, screen_header, section_label, single_input, spinner, ts, vscroll, Tone, GUTTER, PAGE_MAX_W, TOUCH,
 };
 
 pub use preview::preview_page;
@@ -141,7 +141,8 @@ fn tabs_strip(s: &State, ui: &Ui) -> El {
     for (i, tab) in s.sftp_tabs.iter().enumerate() {
         let active = i == s.active_sftp_tab;
         let id = tab.id;
-        let pill = pressable(
+        let pill = pressable_on(
+            if active { ui.accent_soft } else { ui.surface },
             row()
                 .key(format!("files-tab/{id}"))
                 .shrink()
@@ -151,7 +152,6 @@ fn tabs_strip(s: &State, ui: &Ui) -> El {
                 .gap(2.0)
                 .radius(22.0)
                 .items_center()
-                .fill(if active { ui.accent_soft } else { ui.surface })
                 .label(tab.title.clone())
                 .role("tab")
                 .checked(active),
@@ -260,6 +260,8 @@ fn toolbar(s: &State, ui: &Ui, tab: &SftpTab) -> El {
     let (id, host_id) = (tab.id, tab.host_id);
     let hidden_shown = tab.view.show_hidden;
     let filtering = tab.filter_open || !s.edits.sftp_filter.text.is_empty();
+    // An empty folder offers the upload in its middle.
+    let upload_tone = if tab.entries.is_empty() { Tone::Neutral } else { Tone::Primary };
     row()
         .key("files-toolbar")
         .w_full()
@@ -268,7 +270,7 @@ fn toolbar(s: &State, ui: &Ui, tab: &SftpTab) -> El {
         .gap(2.0)
         .items_center()
         .child(
-            icon_text_button("files-upload", &icons::UPLOAD, "Upload", Tone::Primary, ui)
+            icon_text_button("files-upload", &icons::UPLOAD, "Upload", upload_tone, ui)
                 .on_press_tx(move |s: &mut State, tx| s.pick_and_upload(host_id, None, tx)),
         )
         .child(el().grow(1.0))
