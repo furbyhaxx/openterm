@@ -15,6 +15,7 @@ pub enum Page {
     Discovery,
     KeyDetail(Uuid),
     KeyEditor,
+    LoginEditor(Option<Uuid>),
     KnownHosts,
     SnippetEditor,
     ForwardEditor,
@@ -72,9 +73,11 @@ impl State {
         }
         let dirty = match page {
             Page::HostEditor | Page::GroupEditor => self.hosts_page_dirty(page),
-            Page::KeyEditor | Page::SnippetEditor | Page::ForwardEditor => {
-                self.library_page_dirty(page)
-            }
+            Page::KeyEditor
+            | Page::KeyDetail(_)
+            | Page::LoginEditor(_)
+            | Page::SnippetEditor
+            | Page::ForwardEditor => self.library_page_dirty(page),
             _ => false,
         };
         if dirty {
