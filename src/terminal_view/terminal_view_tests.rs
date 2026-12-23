@@ -143,6 +143,7 @@ fn pinch_changes_the_font_size_and_the_pty_columns() {
     let size = rig.session().font_size.expect("the pinch sets the session font size");
     assert!(size > 13, "spreading fingers zooms in: {size}");
     assert!(rig.session().term.cols() < before, "bigger cells, fewer columns");
+    rig.app.advance(0.2);
     let (_, resized) = rig.drain();
     assert_eq!(resized.map(|r| r.0 as u16), Some(rig.session().term.cols()), "the PTY heard the new width");
 }
@@ -331,4 +332,25 @@ fn block_elements_cover_exactly_their_fraction_of_the_cell() {
     assert_eq!(lower[1], (CELL_H / 2.0).round(), "the lower half starts at the middle");
     assert!(lower[1] + lower[3] >= CELL_H, "and reaches the row's bottom edge");
     assert_eq!(rects('▙', 0.0, 8.0).len(), 3, "three quadrants");
+}
+
+#[test]
+fn opening_the_tools_fits_the_screen_at_once_and_tells_the_program_once() {
+    let mut rig = rig();
+    rig.drain();
+    let before = rig.session().term.rows();
+    rig.app.tap_key("term-tools");
+    for _ in 0..3 {
+        rig.app.tick();
+    }
+    let rows = rig.session().term.rows();
+    assert!(rows < before - 10, "{rows} rows still do not fit above the panel");
+    let mut told = Vec::new();
+    rig.app.advance(0.5);
+    while let Ok(cmd) = rig.sent.try_recv() {
+        if let SshCommand::Resize { rows, .. } = cmd {
+            told.push(rows);
+        }
+    }
+    assert_eq!(told, [u32::from(rows)]);
 }

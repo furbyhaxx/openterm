@@ -108,7 +108,7 @@ fn host_chooser(s: &State, ui: &Ui) -> El {
 }
 
 fn browser(s: &State, ui: &Ui, tab: &SftpTab) -> El {
-    let mut top = col().w_full().gap(2.0).child(tabs_strip(s, ui));
+    let mut top = col().w_full().gap(2.0).pb(8.0).child(tabs_strip(s, ui));
     top = top.child(if tab.selecting { selection_header(tab, ui) } else { path_row(s, ui, tab) });
     if !tab.selecting {
         top = top.child(toolbar(s, ui, tab));

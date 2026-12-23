@@ -186,6 +186,9 @@ pub struct Ui {
     pub wide: bool,
     /// Finger-sized controls; false with a mouse.
     pub touch: bool,
+    /// Hardly any height left, as on a phone held sideways with its keyboard up: only what the
+    /// user types into stays on screen.
+    pub tight: bool,
 }
 
 impl Deref for Ui {
@@ -195,6 +198,9 @@ impl Deref for Ui {
         &self.p
     }
 }
+
+/// Window height, in points, under which the bars make way for the soft keyboard.
+const TIGHT_BELOW: f32 = 280.0;
 
 impl Ui {
     pub fn new<S: 'static>(settings: &AppSettings, wide: bool, cx: &Cx<S>) -> Self {
@@ -207,7 +213,10 @@ impl Ui {
             p.nav_pill = p.surface_elevated.mix(kit.accent, 0.25);
             p.accent_soft = p.nav_pill;
         }
+        let [top, _, bottom, _] = cx.safe_area();
+        let height = cx.window_size().1 - top - bottom.max(cx.keyboard_inset());
         Self {
+            tight: cx.keyboard_inset() > 0.0 && height < TIGHT_BELOW,
             k: kit(&p, cx),
             p,
             wide,
@@ -230,6 +239,9 @@ fn kit<S: 'static>(p: &Palette, cx: &Cx<S>) -> Kit {
     k.c.border_focus = p.accent;
     k.c.border_active = p.accent;
     k.c.std_icon_invert = p.accent_text;
+    k.c.knob = Color::WHITE;
+    k.c.knob_on = Color::WHITE;
+    k.c.layer_04 = p.text_subtle;
     k.metrics.dialog = Some(DialogMetrics {
         radius: 18.0,
         padding: 20.0,

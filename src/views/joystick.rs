@@ -289,7 +289,7 @@ fn total_size(diameter: f32) -> (f32, f32) {
 
 /// The diameter that fits `area` (none known yet: the setting as is).
 fn fitted_diameter(setting: f32, area: [f32; 2]) -> f32 {
-    if area[1] <= 0.0 {
+    if area[0] <= 0.0 {
         return setting;
     }
     setting.min(area[1] - HANDLE_H - HANDLE_GAP - 2.0 * EDGE_GAP).min(area[0] - 2.0 * EDGE_GAP)
@@ -419,8 +419,8 @@ pub fn overlay(st: &State, sess: &TerminalSession, ui: &Palette) -> Option<El> {
     let radius = diameter / 2.0;
     let (w, h) = total_size(diameter);
     let [aw, ah] = sess.stick.area;
-    let max_right = if ah > 0.0 { (aw - w).max(0.0) } else { f32::MAX };
-    let max_bottom = if ah > 0.0 { (ah - h).max(0.0) } else { f32::MAX };
+    let max_right = if aw > 0.0 { (aw - w).max(0.0) } else { f32::MAX };
+    let max_bottom = if aw > 0.0 { (ah - h).max(0.0) } else { f32::MAX };
     let right = f32::from(kb.joystick_right).min(max_right);
     let bottom = f32::from(kb.joystick_bottom).min(max_bottom);
 

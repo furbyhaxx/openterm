@@ -10,7 +10,7 @@ pub const MIN_FONT_SIZE: u8 = 8;
 pub const MAX_FONT_SIZE: u8 = 28;
 const LINE_HEIGHT: f32 = 1.32;
 const MIN_COLS: u16 = 20;
-const MIN_ROWS: u16 = 6;
+const MIN_ROWS: u16 = 2;
 const MEASURE_SAMPLE: &str = "0000000000000000";
 
 /// Font and cell geometry of one terminal at one font size.

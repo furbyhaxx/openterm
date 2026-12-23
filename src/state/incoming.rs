@@ -23,6 +23,19 @@ fn describe(target: &QuickConnectTarget) -> String {
     }
 }
 
+/// Android may hand over the number of a file in its media store where the name belongs.
+fn shared_name(name: &str, mime: Option<&str>) -> String {
+    if name.chars().any(|c| !c.is_ascii_digit()) {
+        return name.to_owned();
+    }
+    let extension = match mime.and_then(|m| m.split_once('/')) {
+        Some(("text", "plain")) => "txt",
+        Some((_, kind)) if kind.len() <= 4 && kind.chars().all(|c| c.is_ascii_alphanumeric()) => kind,
+        _ => "bin",
+    };
+    format!("shared.{extension}")
+}
+
 impl State {
     pub fn handle_open_url(&mut self, url: &str, tx: &mut Tx) {
         if url.starts_with("openterm:") {
@@ -58,10 +71,7 @@ impl State {
         if let Some(text) = shared.text() {
             self.offer_shared_text(text.to_owned());
         } else if let Some(file) = shared.files().first() {
-            let name = match file.name() {
-                "" => "shared.bin".to_owned(),
-                name => name.to_owned(),
-            };
+            let name = shared_name(file.name(), shared.mime());
             match file.read_bytes() {
                 Ok(bytes) => self.offer_shared_file(name, bytes.into()),
                 Err(e) => self.notify_error(format!("The shared file can't be read: {e}")),
@@ -106,9 +116,20 @@ impl State {
     }
 
     fn offer_shared_file(&mut self, name: String, bytes: Arc<[u8]>) {
-        let mut sheet = ActionSheet::new(name.clone())
-            .detail("The file goes to /tmp on the server and its path is typed into the terminal.");
-        for (id, title) in self.connected_sessions() {
+        let mut sheet = ActionSheet::new(name.clone());
+        let key = std::str::from_utf8(&bytes).ok().filter(|t| t.contains("PRIVATE KEY-----")).map(str::to_owned);
+        if let Some(pem) = key {
+            let name = name.clone();
+            sheet = sheet.item(&hobel_icons::KEY, "Add to the keychain", move |s, tx| {
+                let (name, pem) = (name.clone(), pem.clone());
+                s.leaving(tx, move |s, _| s.fill_key_import(&name, pem.clone()));
+            });
+        }
+        let sessions = self.connected_sessions();
+        if !sessions.is_empty() {
+            sheet = sheet.detail("An upload goes to /tmp on the server and its path is typed into the terminal.");
+        }
+        for (id, title) in sessions {
             let (name, bytes) = (name.clone(), Arc::clone(&bytes));
             sheet = sheet.item(&hobel_icons::UPLOAD, format!("Upload to {title}"), move |s, tx| {
                 let (name, bytes) = (name.clone(), Arc::clone(&bytes));

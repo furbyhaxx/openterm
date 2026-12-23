@@ -234,8 +234,8 @@ fn wide_shell(s: &State, cx: &mut Cx<State>, ui: &Ui) -> El {
         .w_full()
         .h_full()
         .min_h(0.0)
-        .child(session_tabs(s, ui))
-        .children(super::modals::update_banner(s, ui));
+        .children((!ui.tight).then(|| session_tabs(s, ui)))
+        .children(super::modals::update_banner(s, ui).filter(|_| !ui.tight));
     if s.page().is_none() && s.active_session.is_some() {
         shell = shell.child(
             col()

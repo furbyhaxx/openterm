@@ -9,7 +9,7 @@ use uuid::Uuid;
 
 use super::metrics::{font_size_of, Metrics};
 use super::selection;
-use super::view_state::{Applied, Gesture};
+use super::view_state::{Applied, Gesture, PtySize};
 use crate::state::{ConnectionStatus, State, TerminalSession};
 
 /// How fast a flung scroll slows down: its speed falls by this share every second.
@@ -18,6 +18,9 @@ const FLING_FRICTION: f32 = 2.6;
 const FLING_STOP_SPEED: f32 = 24.0;
 /// A step never covers more time than this, so a stalled frame does not jump the scrollback.
 const MAX_STEP_SECS: f64 = 0.05;
+/// A size that stays this long is the one the program hears of; the soft keyboard passes many on
+/// its way up.
+const PTY_SIZE_SETTLES_SECS: f64 = 0.1;
 
 /// Whether a finger's scroll moves the scrollback, rather than being sent to the program as
 /// wheel steps or arrow keys.
@@ -104,11 +107,26 @@ pub fn poll(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
         let m = Metrics::new(size);
         changed |= step_fling(sess, m, clock, tx);
         changed |= step_edge_scroll(sess, clock, tx);
+        step_pty_size(sess, clock, tx);
         if let Some(due) = sess.view.blink.step(clock, blink) {
             tx.wake_at(due);
         }
     }
     changed
+}
+
+fn step_pty_size(sess: &mut TerminalSession, clock: f64, tx: &mut Tx) {
+    let due = match sess.view.pty_size {
+        PtySize::Told => return,
+        PtySize::Changed => clock + PTY_SIZE_SETTLES_SECS,
+        PtySize::Due(due) => due,
+    };
+    if clock >= due {
+        sess.send_size();
+    } else {
+        sess.view.pty_size = PtySize::Due(due);
+        tx.wake_at(due);
+    }
 }
 
 fn step_fling(sess: &mut TerminalSession, m: Metrics, clock: f64, tx: &mut Tx) -> bool {

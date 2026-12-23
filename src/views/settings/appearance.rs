@@ -51,15 +51,16 @@ fn swatch(mode: AppearanceMode, name: &'static str, selected: bool, ui: &Ui) -> 
         AppearanceMode::System => row()
             .w_full()
             .h(84.0)
+            .gap(3.0)
             .child(mini(palette(AppearanceMode::Dark, true)).grow(1.0))
             .child(mini(palette(AppearanceMode::Light, false)).grow(1.0)),
         shown => row().w_full().h(84.0).child(mini(palette(shown, shown == AppearanceMode::Dark)).grow(1.0)),
     };
+    // The ring stands around the picture; under it the picture would cover it.
     let frame = el()
         .w_full()
-        .h(84.0)
-        .radius(12.0)
-        .clip_soft(0.0)
+        .padding(4.0)
+        .radius(14.0)
         .border(if selected { 2.0 } else { 1.0 }, if selected { ui.accent } else { ui.border })
         .a11y_hidden()
         .child(picture);
@@ -92,9 +93,10 @@ fn mini(p: crate::theme::Palette) -> El {
         .h_full()
         .padding(8.0)
         .gap(5.0)
+        .radius(9.0)
         .fill(p.bg)
         .child(el().w_full().h(10.0).radius(4.0).fill(p.nav_bg))
         .child(el().w_full().h(16.0).radius(5.0).fill(p.surface))
         .child(el().w_full().h(16.0).radius(5.0).fill(p.surface))
-        .child(el().w(28.0).h(8.0).radius(4.0).fill(p.accent))
+        .child(el().w(22.0).h(8.0).radius(4.0).fill(p.accent))
 }

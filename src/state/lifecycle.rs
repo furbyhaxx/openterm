@@ -234,6 +234,7 @@ impl State {
                 s.connect_host(*id, tx);
             }
         });
+        self.reopen_offer = self.notices.items().last().map(|n| n.id);
     }
 
     fn host_label(&self, id: Uuid) -> &str {
@@ -309,6 +310,11 @@ impl State {
 
     /// Notes which hosts have a terminal open, so the next start can offer them again.
     pub fn remember_open_hosts(&mut self) {
+        if !self.sessions.is_empty()
+            && let Some(offer) = self.reopen_offer.take()
+        {
+            self.notices.dismiss(offer);
+        }
         let open: Vec<_> = self.sessions.iter().filter_map(|s| s.host_id).collect();
         if self.local.open_hosts != open {
             self.local.open_hosts = open;

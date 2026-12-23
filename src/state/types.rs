@@ -10,7 +10,7 @@ use tokio::sync::{mpsc, oneshot};
 use uuid::Uuid;
 
 use super::zellij_actions::ZellijLink;
-use crate::terminal_view::TerminalViewState;
+use crate::terminal_view::{PtySize, TerminalViewState};
 use crate::views::joystick::Stick;
 
 mod key_input;
@@ -165,13 +165,21 @@ impl TerminalSession {
         false
     }
 
-    pub fn send_resize(&mut self, cols: u16, rows: u16) {
+    /// Gives the screen a new size at once; the program behind it hears of it when the size
+    /// stays (see `terminal_view::poll`), because it redraws everything each time.
+    pub fn resize(&mut self, cols: u16, rows: u16) {
         self.term.resize(cols, rows);
         self.view.selection = None;
+        self.view.pty_size = PtySize::Changed;
+    }
+
+    /// Tells the program behind the terminal how large its screen is.
+    pub fn send_size(&mut self) {
+        self.view.pty_size = PtySize::Told;
         if let Some(tx) = &self.cmd_tx {
             let _ = tx.try_send(SshCommand::Resize {
-                cols: u32::from(cols),
-                rows: u32::from(rows),
+                cols: u32::from(self.term.cols()),
+                rows: u32::from(self.term.rows()),
             });
         }
     }

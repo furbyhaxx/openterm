@@ -32,7 +32,7 @@ pub fn body(s: &State, ui: &Ui) -> Vec<El> {
                 "set-lock-delay",
                 "Lock after being away",
                 Some("Open terminals keep running while the app is locked."),
-                &["Right away", "1 min", "5 min", "15 min"],
+                &["At once", "1 min", "5 min", "15 min"],
                 nearest(&LOCK_DELAYS, set.lock_after_secs),
                 ui,
                 |s: &mut State, i, _| s.edit_settings(|a| a.lock_after_secs = LOCK_DELAYS[i]),

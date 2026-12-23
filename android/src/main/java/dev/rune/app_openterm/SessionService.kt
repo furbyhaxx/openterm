@@ -33,7 +33,7 @@ class SessionService : Service() {
         val open = Intent(this, HobelActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
         val close = Intent(this, SessionService::class.java).setAction(DISCONNECT)
         val notification = Notification.Builder(this, CHANNEL)
-            .setSmallIcon(android.R.drawable.stat_sys_upload_done)
+            .setSmallIcon(resources.getIdentifier("ic_stat_openterm", "drawable", packageName))
             .setContentTitle(title)
             .setContentText(intent.getStringExtra("detail"))
             .setContentIntent(PendingIntent.getActivity(this, 0, open, PendingIntent.FLAG_IMMUTABLE))

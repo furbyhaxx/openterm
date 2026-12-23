@@ -27,7 +27,7 @@ const MODE_W: f32 = 104.0;
 
 /// The frame's look, copied for rows that are built later.
 fn owned(ui: &Ui) -> Ui {
-    Ui { p: ui.p, k: ui.k.clone(), wide: ui.wide, touch: ui.touch }
+    Ui { p: ui.p, k: ui.k.clone(), wide: ui.wide, touch: ui.touch, tight: ui.tight }
 }
 
 fn row_key(r: &Row) -> String {
@@ -310,11 +310,12 @@ pub fn file_rows(ui: &Ui, tab: &SftpTab, rows: Rc<Vec<Row>>, version: u64) -> El
                     return el();
                 };
                 let r = &rows[i];
+                let divider = if i + 1 < rows.len() || ui.wide { hairline } else { hairline.alpha(0.0) };
                 let line = if ui.wide { table_row(s, &ui, tab, r) } else { phone_row(s, &ui, tab, r) };
                 col()
                     .w_full()
                     .child(line)
-                    .child(row().w_full().pl(inset).child(el().w_full().h(1.0).fill(hairline)).a11y_hidden())
+                    .child(row().w_full().pl(inset).child(el().w_full().h(1.0).fill(divider)).a11y_hidden())
             },
         )
         .virtual_rows_version((tab.id, version));

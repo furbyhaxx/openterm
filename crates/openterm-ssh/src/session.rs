@@ -528,7 +528,7 @@ pub async fn connect_and_run_pty(
                     }
                     Some(SshCommand::Close) | None => {
                         user_initiated = true;
-                        close_reason = "closed by user".into();
+                        close_reason = "you disconnected".into();
                         let _ = channel.eof().await;
                         let _ = channel.close().await;
                         break;

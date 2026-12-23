@@ -49,3 +49,18 @@ fn terminals_that_were_open_last_time_come_back_on_request_only() {
     s.run_notice_action(offer.expect("an offer to open it again"), &mut tx);
     assert_eq!(s.sessions.len(), 1, "a deleted host is left out");
 }
+
+#[test]
+fn opening_a_terminal_takes_the_offer_of_last_time_away() {
+    let mut s = locked();
+    let mut tx = Tx::default();
+    let host = Host::new("box", "10.0.0.9");
+    let id = host.id;
+    s.local.open_hosts = vec![id];
+    s.vault.hosts.push(host);
+    s.unlock_answered(BiometricResult::Authenticated, &mut tx);
+    let offered = |s: &State| s.notices.items().iter().any(|n| n.text.contains("last time"));
+    assert!(offered(&s));
+    s.connect_host(id, &mut tx);
+    assert!(!offered(&s));
+}

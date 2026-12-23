@@ -264,8 +264,8 @@ impl State {
             return;
         };
         if let Some(sess) = self.sessions.iter_mut().find(|s| s.id == session_id) {
-            spec.cols = u32::from(sess.term.cols().max(20));
-            spec.rows = u32::from(sess.term.rows().max(6));
+            spec.cols = u32::from(sess.term.cols());
+            spec.rows = u32::from(sess.term.rows());
             spec.known_hosts = self.vault.known_hosts.clone();
             sess.zellij_link.reset_transport();
             if spec.startup_command.is_none()
@@ -406,9 +406,7 @@ impl State {
                         format!("\r\n\x1b[32m[Reconnected to {server_addr}]\x1b[0m\r\n").as_bytes(),
                     );
                 }
-                let cols = sess.term.cols();
-                let rows = sess.term.rows();
-                sess.send_resize(cols, rows);
+                sess.send_size();
                 self.accept_submitted_password(session_id);
                 true
             }

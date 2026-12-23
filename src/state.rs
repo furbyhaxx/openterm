@@ -62,6 +62,8 @@ pub struct State {
     pub gate: VaultGate,
     /// Links and shares that arrived before the vault was open.
     pub(crate) pending_open: Vec<PendingOpen>,
+    /// The notice that offers to open the terminals of last time.
+    pub(crate) reopen_offer: Option<u64>,
     /// When the app was last hidden, for the app lock.
     pub(crate) hidden_at: Option<std::time::Instant>,
     pub local: LocalState,
@@ -114,6 +116,7 @@ impl Default for State {
             storage: None,
             gate: VaultGate::Open,
             pending_open: Vec::new(),
+            reopen_offer: None,
             hidden_at: None,
             local: LocalState::default(),
             notices: Notices::default(),

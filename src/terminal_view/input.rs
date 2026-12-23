@@ -34,9 +34,18 @@ pub fn on_key_capture(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
     if covered || tx.text_focused() {
         return false;
     }
-    let Some(id) = s.active_session else {
+    let Some(sess) = s.active_session_ref() else {
         return false;
     };
+    let id = sess.id;
+    if cfg!(target_os = "android") && ev.key == Key::Escape && !s.soft_keyboard {
+        // Android's Back arrives as Escape too. Only a full-screen program, such as vim, has more
+        // use for the Escape of a real keyboard than the user has for Back.
+        let for_program = sess.view.hardware_keyboard.get() && sess.term.alt_screen();
+        if !for_program {
+            return false;
+        }
+    }
     if gestures::clipboard_chord(ev, 'c') {
         gestures::copy_selection(s, id, tx);
         return true;

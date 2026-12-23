@@ -170,6 +170,9 @@ pub struct TerminalViewState {
     /// The grid's last laid-out size in points.
     pub size: (f32, f32),
     pub rows: RefCell<RowCache>,
+    pub pty_size: PtySize,
+    /// Whether a real keyboard was attached when the grid was last built.
+    pub hardware_keyboard: Cell<bool>,
     /// The choice a tap on a link opened.
     pub link_menu: Option<LinkMenu>,
     /// The link under the mouse pointer.
@@ -194,6 +197,15 @@ pub struct TerminalViewState {
     pub last_bell: f64,
 }
 
+/// Whether the program behind the terminal knows the size of its screen.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum PtySize {
+    Told,
+    Changed,
+    /// It is told at this time of the window clock, unless the size changes again.
+    Due(f64),
+}
+
 impl Default for TerminalViewState {
     fn default() -> Self {
         Self {
@@ -205,6 +217,8 @@ impl Default for TerminalViewState {
             wheel_lines: 0.0,
             size: (0.0, 0.0),
             rows: RefCell::default(),
+            pty_size: PtySize::Told,
+            hardware_keyboard: Cell::new(false),
             link_menu: None,
             hover: None,
             link_key: false,

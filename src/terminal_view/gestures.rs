@@ -319,7 +319,7 @@ pub fn fit_to_view(sess: &mut TerminalSession, m: Metrics) {
     let (cols, rows) = m.grid_size(w, h);
     sess.term.set_cell_px(m.cell_w, m.cell_h);
     if (cols, rows) != (sess.term.cols(), sess.term.rows()) {
-        sess.send_resize(cols, rows);
+        sess.resize(cols, rows);
     }
 }
 

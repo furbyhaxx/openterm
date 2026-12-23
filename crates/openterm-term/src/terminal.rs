@@ -23,6 +23,11 @@ mod search;
 pub use links::LinkSpan;
 pub use search::{RowHit, SearchHit, SearchStatus, MAX_SEARCH_HITS};
 
+/// The smallest screen a program is told about. A phone held sideways with its keyboard up has
+/// room for two or three rows.
+const MIN_COLS: u16 = 10;
+const MIN_ROWS: u16 = 2;
+
 /// Lines the grid may hold above the scrollback limit between two trims, so the lines pushed
 /// into history can be counted exactly even where the limit is reached.
 const HISTORY_HEADROOM: usize = 4096;
@@ -169,8 +174,8 @@ pub struct OpenTerm {
 
 impl OpenTerm {
     pub fn new(cols: u16, rows: u16, scrollback_limit: usize) -> Self {
-        let cols = cols.max(10);
-        let rows = rows.max(4);
+        let cols = cols.max(MIN_COLS);
+        let rows = rows.max(MIN_ROWS);
         let events = Arc::new(Mutex::new(Vec::new()));
         let proxy = Proxy {
             events: Arc::clone(&events),
@@ -306,8 +311,8 @@ impl OpenTerm {
     }
 
     pub fn resize(&mut self, cols: u16, rows: u16) {
-        let cols = cols.max(10);
-        let rows = rows.max(4);
+        let cols = cols.max(MIN_COLS);
+        let rows = rows.max(MIN_ROWS);
         if cols == self.cols && rows == self.rows {
             return;
         }
