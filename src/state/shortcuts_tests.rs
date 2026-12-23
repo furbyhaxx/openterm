@@ -65,7 +65,7 @@ fn an_address_in_the_palette_becomes_the_first_row() {
     s.open_palette();
     let Overlay::Picker(p) = &s.overlay else { panic!("no palette") };
     assert_eq!(p.matching("root@10.0.0.9")[0].id, "connect:root@10.0.0.9");
-    assert!(p.matching("devsrv")[0].id.starts_with("session:"));
+    assert!(p.matching("atl")[0].id.starts_with("session:"));
 }
 
 #[test]

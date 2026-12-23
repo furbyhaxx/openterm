@@ -148,7 +148,7 @@ pub fn found_label(found: &LanHost) -> String {
         .map_or_else(|| found.addr.to_string(), |n| short_name(n).to_owned())
 }
 
-/// `devsrv01` out of `devsrv01.lan`.
+/// `atlas` out of `atlas.lan`.
 fn short_name(name: &str) -> &str {
     name.split('.').next().filter(|s| !s.is_empty()).unwrap_or(name)
 }

@@ -13,7 +13,7 @@ pub(crate) fn discovery() -> RemoteDiscovery {
     crate::state::demo::wizard::discovery().expect("the demo server is built")
 }
 
-/// A state with the wizard open, signed in to `furby@10.0.2.2` by password, and `found` discovered.
+/// A state with the wizard open, signed in to `sam@10.0.2.2` by password, and `found` discovered.
 pub(crate) fn state_at_select(found: RemoteDiscovery) -> State {
     let mut state = State { demo_scene: true, ..State::default() };
     state.open_wizard_with(demo_login(), found);
@@ -82,7 +82,7 @@ fn full_import_links_keys_and_proxy_jump_and_saves_the_server_as_sync_target() {
 
     // The server itself
     let server = host("10.0.2.2");
-    assert_eq!((server.username.as_str(), server.password.as_deref()), ("furby", Some("hunter2")));
+    assert_eq!((server.username.as_str(), server.password.as_deref()), ("sam", Some("hunter2")));
     assert_eq!(state.vault.sync.remote_host_id, Some(server.id));
     assert!(state.vault.sync.enabled);
     assert_eq!(state.vault.sync.remote_path, ".config/openterm/vault.openterm.enc");
@@ -199,7 +199,7 @@ fn the_form_is_validated_before_connecting() {
     assert!(login(&state).unwrap_err().contains("port"));
     state.import_wizard.port = TextEdit::new("22");
     assert!(login(&state).unwrap_err().contains("username"));
-    state.import_wizard.user = TextEdit::new("furby");
+    state.import_wizard.user = TextEdit::new("sam");
     assert!(login(&state).unwrap_err().contains("password"));
 
     state.import_wizard.auth = WizardAuth::Key;
@@ -207,7 +207,7 @@ fn the_form_is_validated_before_connecting() {
     state.import_wizard.key_text = TextEdit::new("-----BEGIN OPENSSH PRIVATE KEY-----\nabc\n-----END OPENSSH PRIVATE KEY-----");
     state.import_wizard.key_passphrase = TextEdit::new("pp");
     let ok = login(&state).unwrap();
-    assert_eq!((ok.host.as_str(), ok.port, ok.user.as_str()), ("10.0.2.2", 22, "furby"));
+    assert_eq!((ok.host.as_str(), ok.port, ok.user.as_str()), ("10.0.2.2", 22, "sam"));
     assert!(matches!(ok.auth, LoginAuth::Key { passphrase: Some(_), .. }));
 }
 

@@ -92,7 +92,7 @@ pub(crate) fn demo_login() -> ServerLogin {
     ServerLogin {
         host: "10.0.2.2".into(),
         port: 22,
-        user: "furby".into(),
+        user: "sam".into(),
         auth: LoginAuth::Password("hunter2".into()),
     }
 }
@@ -109,7 +109,7 @@ pub(super) fn connect(s: &mut State) {
     s.open_import_wizard(crate::state::import_wizard::WizardSource::Server);
     let w = &mut s.import_wizard;
     w.host = hobel::TextEdit::new("10.0.2.2");
-    w.user = hobel::TextEdit::new("furby");
+    w.user = hobel::TextEdit::new("sam");
 }
 
 pub(super) fn connect_failed(s: &mut State) {

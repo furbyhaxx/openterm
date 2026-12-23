@@ -51,7 +51,7 @@ fn decodes_iterm2_osc1337_inline_png() {
 #[test]
 fn demuxes_osc52_and_osc7() {
     let mut term = OpenTerm::new(40, 10, 500);
-    term.feed(b"\x1b]7;file://devsrv01/home/user\x07\x1b]52;c;aGVsbG8=\x1b\\");
+    term.feed(b"\x1b]7;file://atlas/home/user\x07\x1b]52;c;aGVsbG8=\x1b\\");
     let events = term.drain_events();
     assert!(events.iter().any(|e| matches!(e, TermEvent::CwdChanged(u) if u.contains("/home/user"))));
     assert!(events.iter().any(|e| matches!(e, TermEvent::ClipboardWrite(d) if d == "aGVsbG8=")));

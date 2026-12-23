@@ -109,7 +109,7 @@ fn quick_connect_to_a_known_target_reuses_its_host() {
 fn a_host_without_a_chosen_sign_in_tries_keychain_keys_and_one_with_a_password_does_not() {
     let mut state = State::default();
     for n in 0..5 {
-        let mut key = openterm_ssh::generate_keypair(&format!("k{n}"), openterm_core::KeyKind::Ed25519).unwrap().record;
+        let mut key = openterm_ssh::generate_keypair(format!("k{n}"), openterm_core::KeyKind::Ed25519).unwrap().record;
         key.private_key_pem = Some(format!("pem{n}"));
         key.updated_at = chrono::Utc::now() + chrono::Duration::seconds(n);
         state.vault.keys.push(key);

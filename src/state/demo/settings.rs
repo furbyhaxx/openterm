@@ -70,7 +70,7 @@ pub(super) fn sync_ready(s: &mut State) {
 pub(super) fn sync_failed(s: &mut State) {
     sync_set_up(s);
     s.settings_ui.sync.status = SyncStatus::Failed(
-        "devsrv01 refused the key. Check the key or password in the host, then sync again.".into(),
+        "atlas refused the key. Check the key or password in the host, then sync again.".into(),
     );
 }
 
@@ -86,8 +86,8 @@ pub(super) fn backup_import(s: &mut State) {
     sample(s);
     s.open_backup_import();
     let mut vault = Vault::default();
-    vault.hosts.push(Host::new("laptop", "10.0.55.101"));
-    vault.hosts.push(Host::new("devsrv01", "10.0.55.50"));
+    vault.hosts.push(Host::new("laptop", "10.0.0.101"));
+    vault.hosts.push(Host::new("atlas", "10.0.0.50"));
     let bytes = seal_backup(&vault, "demo passphrase").unwrap_or_default();
     let file = BackupFile {
         name: "openterm-backup-2026-12-20.openterm.enc".into(),
@@ -145,7 +145,7 @@ fn host_key(s: &mut State, previous: Option<&str>) {
     s.host_key_prompt = Some(PendingHostKeyPrompt {
         session_id: Uuid::new_v4(),
         info: HostKeyPromptInfo {
-            host: "devsrv01.lab.example.net".into(),
+            host: "atlas.lab.example.net".into(),
             port: 22,
             algorithm: "ssh-ed25519".into(),
             fingerprint_sha256: FINGERPRINT.into(),
@@ -171,8 +171,8 @@ fn password(s: &mut State, attempt: u32) {
         conn_id: Uuid::new_v4(),
         host_id,
         info: PasswordPromptInfo {
-            user: "furbyhaxx".into(),
-            host: "10.0.55.50".into(),
+            user: "sam".into(),
+            host: "10.0.0.50".into(),
             port: 22,
             attempt,
         },

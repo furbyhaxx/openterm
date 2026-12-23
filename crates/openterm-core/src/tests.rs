@@ -9,12 +9,12 @@ use crate::ssh_config::config_to_hosts;
 #[test]
 fn vault_encrypt_decrypt_roundtrip_and_wrong_passphrase() {
     let mut vault = Vault::default();
-    vault.hosts.push(Host::new("devsrv01", "10.0.55.50"));
+    vault.hosts.push(Host::new("atlas", "10.0.0.50"));
     let bundle = encrypt_vault(&vault, "correct horse battery staple").unwrap();
     assert!(bundle.starts_with(b"OTV1"));
     let decoded = decrypt_vault(&bundle, "correct horse battery staple").unwrap();
     assert_eq!(decoded.hosts.len(), 1);
-    assert_eq!(decoded.hosts[0].hostname, "10.0.55.50");
+    assert_eq!(decoded.hosts[0].hostname, "10.0.0.50");
     assert!(decrypt_vault(&bundle, "wrong").is_err());
 }
 
@@ -85,8 +85,7 @@ fn merging_a_new_vault_keeps_edited_snippets_and_the_settings_of_this_device() {
     let gone = local.snippets.remove(1).id;
     local.tombstones.push(Tombstone { kind: "snippet".into(), id: gone, deleted_at: Utc::now() });
     local.snippets[1].id = Uuid::new_v4();
-    let mut remote = Vault::default();
-    remote.updated_at = Utc::now() + Duration::seconds(60);
+    let mut remote = Vault { updated_at: Utc::now() + Duration::seconds(60), ..Vault::default() };
     remote.known_hosts.push(KnownHostEntry {
         id: Uuid::new_v4(),
         host_pattern: "box".into(),
@@ -105,16 +104,16 @@ fn merging_a_new_vault_keeps_edited_snippets_and_the_settings_of_this_device() {
 
 #[test]
 fn parses_quick_connect_targets() {
-    let t = parse_quick_connect("ssh admin@10.0.55.50 -p 2222").unwrap();
+    let t = parse_quick_connect("ssh admin@10.0.0.50 -p 2222").unwrap();
     assert_eq!(t.username.as_deref(), Some("admin"));
-    assert_eq!(t.hostname, "10.0.55.50");
+    assert_eq!(t.hostname, "10.0.0.50");
     assert_eq!(t.port, 2222);
 
     assert!(parse_quick_connect("rm -rf build dist").is_err());
 
-    let u = parse_quick_connect("sftp://furby@devsrv01:22/home/furby").unwrap();
+    let u = parse_quick_connect("sftp://sam@atlas:22/home/sam").unwrap();
     assert_eq!(u.protocol, "sftp");
-    assert_eq!(u.path.as_deref(), Some("/home/furby"));
+    assert_eq!(u.path.as_deref(), Some("/home/sam"));
 }
 
 #[test]

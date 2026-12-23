@@ -96,7 +96,7 @@ impl<'a> ForwardWords<'a> {
         }
     }
 
-    /// "This device :3000 → grafana:3000 via devsrv01".
+    /// "This device :3000 → grafana:3000 via atlas".
     pub fn line(&self) -> String {
         let [from, via, to] = self.nodes();
         let loopback = is_loopback(self.target_host);

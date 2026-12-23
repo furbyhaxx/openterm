@@ -14,7 +14,7 @@ fn phone(state: State) -> TestApp<State> {
 
 fn with_hosts() -> State {
     let mut s = State::default();
-    s.vault.hosts = vec![Host::new("pve01", "10.10.190.21"), Host::new("nas", "10.10.190.41")];
+    s.vault.hosts = vec![Host::new("pve01", "10.0.1.21"), Host::new("nas", "10.0.1.41")];
     s
 }
 

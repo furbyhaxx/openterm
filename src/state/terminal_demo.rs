@@ -26,7 +26,7 @@ pub fn connecting(s: &mut State) {
     let sess = front(s);
     blank(sess);
     sess.status = ConnectionStatus::Connecting;
-    sess.status_text = "Opening the connection to 10.0.55.50:22".into();
+    sess.status_text = "Opening the connection to 10.0.0.50:22".into();
 }
 
 /// A connection that could not be made.
@@ -34,7 +34,7 @@ pub fn failed(s: &mut State) {
     let sess = front(s);
     blank(sess);
     sess.status = ConnectionStatus::Error;
-    sess.status_text = "10.0.55.50:22 refused the connection. Is SSH running on that port?".into();
+    sess.status_text = "10.0.0.50:22 refused the connection. Is SSH running on that port?".into();
 }
 
 /// A session whose shell ended; its output stays to be read.

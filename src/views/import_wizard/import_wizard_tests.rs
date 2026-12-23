@@ -74,14 +74,14 @@ fn connect_form_takes_typed_input_and_switches_sign_in_method() {
     app.tap_key("iw-host");
     app.type_text("10.0.2.2");
     app.tap_key("iw-user");
-    app.type_text("furby");
+    app.type_text("sam");
     app.tap_key("iw-password");
     app.type_text("hunter2");
     app.settle();
 
     let w = &app.state().import_wizard;
     assert_eq!(w.host.text, "10.0.2.2");
-    assert_eq!(w.user.text, "furby");
+    assert_eq!(w.user.text, "sam");
     assert_eq!(w.password.text, "hunter2");
     assert_eq!(w.port.text, "22");
 
@@ -174,7 +174,7 @@ fn every_step_renders_and_is_accessible() {
     app.tap_key("iw-host");
     app.type_text("10.0.2.2");
     app.tap_key("iw-user");
-    app.type_text("furby");
+    app.type_text("sam");
     app.tap_key("iw-connect");
     shot(&mut app, "03-connect-error");
 

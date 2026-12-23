@@ -233,8 +233,8 @@ pub(super) fn sample(state: &mut State) {
         },
     ];
 
-    let mut h1 = Host::new("devsrv01", "10.0.55.50");
-    h1.username = "furbyhaxx".into();
+    let mut h1 = Host::new("atlas", "10.0.0.50");
+    h1.username = "sam".into();
     h1.os_icon = HostOsIcon::Arch;
     h1.group_id = Some(prod_id);
     h1.tags = vec!["rust".into(), "zellij".into()];
@@ -244,8 +244,8 @@ pub(super) fn sample(state: &mut State) {
     };
     h1.last_connected_at = Some(Utc::now());
 
-    let mut h2 = Host::new("stor01", "10.10.190.41");
-    h2.username = "iagent".into();
+    let mut h2 = Host::new("storage", "10.0.1.41");
+    h2.username = "backup".into();
     h2.os_icon = HostOsIcon::Freebsd;
     h2.group_id = Some(prod_id);
     h2.tags = vec!["nas".into(), "zfs".into()];
@@ -258,7 +258,7 @@ pub(super) fn sample(state: &mut State) {
     h3.tags = vec!["gateway".into()];
     h3.zellij = ZellijPolicy::Off;
 
-    let mut h4 = Host::new("pve01", "10.10.190.21");
+    let mut h4 = Host::new("pve01", "10.0.1.21");
     h4.username = "root".into();
     h4.os_icon = HostOsIcon::Debian;
     h4.group_id = Some(prod_id);
@@ -274,8 +274,8 @@ pub(super) fn sample(state: &mut State) {
     let mut sess = TerminalSession::new(
         Uuid::new_v4(),
         Some(h1_id),
-        "devsrv01".into(),
-        "furbyhaxx@10.0.55.50".into(),
+        "atlas".into(),
+        "sam@10.0.0.50".into(),
         60,
         24,
         2000,
@@ -347,7 +347,7 @@ pub(super) fn sample(state: &mut State) {
         demo_pane("terminal_5", 3, "scratch", "fish", false, true),
     ];
     sess.term.feed(
-        b"\x1b[1;32mfurbyhaxx@devsrv01\x1b[0m:\x1b[1;34m~/openterm\x1b[0m$ zellij attach --create main\r\n\
+        b"\x1b[1;32msam@atlas\x1b[0m:\x1b[1;34m~/openterm\x1b[0m$ zellij attach --create main\r\n\
 \x1b[36m[zellij 0.46.1]\x1b[0m Attached to session \x1b[1mmain\x1b[0m (3 tabs, 6 panes)\r\n\
 \x1b[1;32m>\x1b[0m uname -srm && uptime -p\r\n\
 Linux 7.3.9-1-cachyos x86_64\r\n\
@@ -388,7 +388,7 @@ up 4 days, 11 hours, 23 minutes\r\n\
     }
     state.sessions.push(sess);
 
-    sftp_demo::add_files(state, h2_id, "stor01");
+    sftp_demo::add_files(state, h2_id, "storage");
 }
 
 fn demo_pane(id: &str, tab_id: u64, title: &str, command: &str, focused: bool, floating: bool) -> ZellijPane {

@@ -77,7 +77,7 @@ impl Default for Vault {
 fn default_snippets() -> Vec<Snippet> {
     vec![
         Snippet {
-            id: Uuid::from_u128(0x6f70656e_7465_726d_8000_0000_0000_0001),
+            id: Uuid::from_u128(0x6f70_656e_7465_726d_8000_0000_0000_0001),
             label: "System overview".into(),
             script: "uname -a && uptime && df -h / && free -h".into(),
             folder: Some("Diagnostics".into()),
@@ -85,7 +85,7 @@ fn default_snippets() -> Vec<Snippet> {
             updated_at: DateTime::UNIX_EPOCH,
         },
         Snippet {
-            id: Uuid::from_u128(0x6f70656e_7465_726d_8000_0000_0000_0002),
+            id: Uuid::from_u128(0x6f70_656e_7465_726d_8000_0000_0000_0002),
             label: "Zellij sessions".into(),
             script: "zellij list-sessions".into(),
             folder: Some("Zellij".into()),
@@ -93,7 +93,7 @@ fn default_snippets() -> Vec<Snippet> {
             updated_at: DateTime::UNIX_EPOCH,
         },
         Snippet {
-            id: Uuid::from_u128(0x6f70656e_7465_726d_8000_0000_0000_0003),
+            id: Uuid::from_u128(0x6f70_656e_7465_726d_8000_0000_0000_0003),
             label: "Tail journal".into(),
             script: "journalctl -u {{unit}} -n 100 --no-pager -f".into(),
             folder: Some("Logs".into()),
@@ -101,7 +101,7 @@ fn default_snippets() -> Vec<Snippet> {
             updated_at: DateTime::UNIX_EPOCH,
         },
         Snippet {
-            id: Uuid::from_u128(0x6f70656e_7465_726d_8000_0000_0000_0004),
+            id: Uuid::from_u128(0x6f70_656e_7465_726d_8000_0000_0000_0004),
             label: "Docker ps".into(),
             script: "docker ps --format 'table {{.Names}}\\t{{.Status}}\\t{{.Ports}}'".into(),
             folder: Some("Diagnostics".into()),

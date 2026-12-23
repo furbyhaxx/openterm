@@ -29,7 +29,7 @@ fn login(label: &str, key_id: Option<Uuid>) -> Identity {
     Identity {
         id: Uuid::new_v4(),
         label: label.into(),
-        username: "furbyhaxx".into(),
+        username: "sam".into(),
         password: None,
         key_id,
         updated_at: Utc::now(),
@@ -58,7 +58,7 @@ fn deleting_a_key_names_everyone_who_loses_it_and_unlinks_them() {
     s.ask_delete_key(id);
 
     let body = confirm_body(&s);
-    assert!(body.contains("devsrv01") && body.contains("pve01") && body.contains("Work login"), "{body}");
+    assert!(body.contains("atlas") && body.contains("pve01") && body.contains("Work login"), "{body}");
     assert!(body.contains("cannot be recovered"), "a private key is not coming back: {body}");
     assert_eq!(s.vault.keys.len(), 1, "nothing is deleted before the answer");
 
@@ -136,14 +136,14 @@ fn a_login_needs_a_user_name_and_a_way_to_sign_in() {
     assert_eq!(s.library.keys.login.error.as_deref(), Some("Enter the user name."));
 
     s.library.keys.login = LoginEditor::default();
-    s.library.keys.login.username = hobel::TextEdit::new("furbyhaxx");
+    s.library.keys.login.username = hobel::TextEdit::new("sam");
     s.save_login();
     assert_eq!(s.library.keys.login.error.as_deref(), Some("Add a password or choose a key."));
     assert!(s.vault.identities.is_empty());
 
     s.library.keys.login.password = hobel::TextEdit::new("hunter2");
     s.save_login();
-    assert_eq!(s.vault.identities[0].label, "furbyhaxx", "an empty name falls back to the user name");
+    assert_eq!(s.vault.identities[0].label, "sam", "an empty name falls back to the user name");
     assert_eq!(s.page(), None);
 }
 

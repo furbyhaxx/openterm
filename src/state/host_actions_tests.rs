@@ -37,11 +37,11 @@ fn search(s: &mut State, text: &str) {
 fn search_matches_names_users_tags_and_groups_and_an_address_becomes_the_first_row() {
     let mut s = State::default();
     let lab = group("Homelab", None);
-    let mut dev = host("devsrv01", "10.0.55.50", "furbyhaxx");
+    let mut dev = host("atlas", "10.0.0.50", "sam");
     dev.tags = vec!["rust".into()];
     dev.group_id = Some(lab.id);
     s.vault.groups.push(lab);
-    s.vault.hosts = vec![dev, host("pve01", "10.10.190.21", "root")];
+    s.vault.hosts = vec![dev, host("pve01", "10.0.1.21", "root")];
 
     let names = |s: &State| -> Vec<String> {
         s.host_list()
@@ -50,7 +50,7 @@ fn search_matches_names_users_tags_and_groups_and_an_address_becomes_the_first_r
             .flat_map(|sec| sec.hosts.iter().map(|h| h.label.clone()))
             .collect()
     };
-    for (text, expected) in [("furby", "devsrv01"), ("RUST", "devsrv01"), ("homelab", "devsrv01"), ("190.21", "pve01")] {
+    for (text, expected) in [("sam", "atlas"), ("RUST", "atlas"), ("homelab", "atlas"), ("1.21", "pve01")] {
         search(&mut s, text);
         assert_eq!(names(&s), [expected], "searching {text:?}");
         assert!(s.host_list().quick.is_none(), "{text:?} is a search, not an address");
@@ -68,7 +68,7 @@ fn search_matches_names_users_tags_and_groups_and_an_address_becomes_the_first_r
         "a word that matches nothing can still be a host name to connect to"
     );
 
-    search(&mut s, "10.0.55.50");
+    search(&mut s, "10.0.0.50");
     assert!(
         s.host_list().quick.is_none(),
         "the saved host with this address is the row, not a second way to the same place"
@@ -78,7 +78,7 @@ fn search_matches_names_users_tags_and_groups_and_an_address_becomes_the_first_r
 #[test]
 fn enter_connects_the_address_row_or_else_the_first_host() {
     let mut s = State::default();
-    s.vault.hosts = vec![host("pve01", "10.10.190.21", "root")];
+    s.vault.hosts = vec![host("pve01", "10.0.1.21", "root")];
     let pve = s.vault.hosts[0].id;
 
     search(&mut s, "pve");
@@ -97,7 +97,7 @@ fn enter_connects_the_address_row_or_else_the_first_host() {
 #[test]
 fn a_typed_name_reuses_the_saved_host_instead_of_adding_another() {
     let mut s = State::default();
-    s.vault.hosts = vec![host("devsrv01", "10.0.55.50", "")];
+    s.vault.hosts = vec![host("atlas", "10.0.0.50", "")];
     s.vault.identities.push(Identity {
         id: Uuid::new_v4(),
         label: "Work".into(),
@@ -107,18 +107,18 @@ fn a_typed_name_reuses_the_saved_host_instead_of_adding_another() {
         updated_at: Utc::now(),
     });
     s.vault.hosts[0].identity_id = Some(s.vault.identities[0].id);
-    for raw in ["DEVSRV01", "10.0.55.50", "deploy@10.0.55.50"] {
+    for raw in ["ATLAS", "10.0.0.50", "deploy@10.0.0.50"] {
         s.connect_address(raw, &mut Tx::default());
     }
     assert_eq!(s.vault.hosts.len(), 1, "name, address and the user of its login all mean this host");
-    s.connect_address("alice@10.0.55.50", &mut Tx::default());
+    s.connect_address("alice@10.0.0.50", &mut Tx::default());
     assert_eq!(s.vault.hosts.len(), 2, "another user is another host");
 }
 
 #[test]
 fn tapping_a_host_shows_its_open_terminal_and_a_new_session_adds_one() {
     let mut s = State::default();
-    s.vault.hosts = vec![host("pve01", "10.10.190.21", "root")];
+    s.vault.hosts = vec![host("pve01", "10.0.1.21", "root")];
     let id = s.vault.hosts[0].id;
     let tx = &mut Tx::default();
     s.connect_or_show(id, tx);
@@ -133,7 +133,7 @@ fn tapping_a_host_shows_its_open_terminal_and_a_new_session_adds_one() {
 #[test]
 fn deleting_a_host_is_immediate_and_undo_brings_it_back() {
     let mut s = State::default();
-    s.vault.hosts = vec![host("pve01", "10.10.190.21", "root"), host("nas", "10.10.190.41", "admin")];
+    s.vault.hosts = vec![host("pve01", "10.0.1.21", "root"), host("nas", "10.0.1.41", "admin")];
     let id = s.vault.hosts[0].id;
     s.delete_host(id);
     assert_eq!(s.vault.hosts.len(), 1);
@@ -281,11 +281,11 @@ fn a_host_follows_its_groups_defaults_and_keeps_what_it_sets_itself() {
 #[test]
 fn scan_results_arrive_in_order_can_be_added_and_are_then_marked() {
     let mut s = State::default();
-    s.vault.hosts = vec![host("pihole", "10.0.55.2", "pi")];
+    s.vault.hosts = vec![host("pihole", "10.0.0.2", "pi")];
     s.hosts_ui.scan.run = 3;
     s.hosts_ui.scan.phase = ScanPhase::Scanning;
     let found = |last: u8, name: Option<&str>| LanHost {
-        addr: Ipv4Addr::new(10, 0, 55, last),
+        addr: Ipv4Addr::new(10, 0, 0, last),
         name: name.map(str::to_owned),
         banner: Some("SSH-2.0-OpenSSH_9.9".into()),
     };
@@ -297,12 +297,12 @@ fn scan_results_arrive_in_order_can_be_added_and_are_then_marked() {
     let order: Vec<u8> = s.hosts_ui.scan.found.iter().map(|f| f.addr.octets()[3]).collect();
     assert_eq!(order, [2, 14]);
 
-    assert!(s.saved_host_for(&s.hosts_ui.scan.found[0]).is_some(), "10.0.55.2 is saved already");
+    assert!(s.saved_host_for(&s.hosts_ui.scan.found[0]).is_some(), "10.0.0.2 is saved already");
     assert!(s.saved_host_for(&s.hosts_ui.scan.found[1]).is_none());
-    s.add_found_host(Ipv4Addr::new(10, 0, 55, 14));
-    s.add_found_host(Ipv4Addr::new(10, 0, 55, 14));
+    s.add_found_host(Ipv4Addr::new(10, 0, 0, 14));
+    s.add_found_host(Ipv4Addr::new(10, 0, 0, 14));
     assert_eq!(s.vault.hosts.len(), 2, "adding twice adds once");
-    let added = s.vault.hosts.iter().find(|h| h.hostname == "10.0.55.14").expect("added");
+    let added = s.vault.hosts.iter().find(|h| h.hostname == "10.0.0.14").expect("added");
     assert_eq!(added.label, "nas", "the network name without its domain");
     assert!(s.saved_host_for(&s.hosts_ui.scan.found[1]).is_some());
 

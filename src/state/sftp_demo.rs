@@ -176,7 +176,7 @@ pub fn folder_menu(state: &mut State) {
 /// A text file open in the editor.
 pub fn preview_text(state: &mut State) {
     let host_id = state.sftp_tabs[0].host_id;
-    let text = "server {\n    listen 443 ssl http2;\n    server_name stor01.lan;\n\n    root /srv/www;\n    index index.html;\n\n    location /api/ {\n        proxy_pass http://127.0.0.1:8080;\n    }\n}\n";
+    let text = "server {\n    listen 443 ssl http2;\n    server_name storage.lan;\n\n    root /srv/www;\n    index index.html;\n\n    location /api/ {\n        proxy_pass http://127.0.0.1:8080;\n    }\n}\n";
     state.edits.sftp_editor = hobel::TextEdit::new(text);
     state.files.preview = Some(Preview {
         tab_id: state.sftp_tabs[0].id,

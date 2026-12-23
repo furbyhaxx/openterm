@@ -14,8 +14,8 @@ mod snippets;
 fn state_with_hosts() -> State {
     let mut s = State::default();
     s.vault.snippets.clear();
-    s.vault.hosts.push(Host::new("devsrv01", "10.0.55.50"));
-    s.vault.hosts.push(Host::new("pve01", "10.10.190.21"));
+    s.vault.hosts.push(Host::new("atlas", "10.0.0.50"));
+    s.vault.hosts.push(Host::new("pve01", "10.0.1.21"));
     s
 }
 

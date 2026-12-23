@@ -16,7 +16,7 @@ pub use forwards::*;
 pub use keys::*;
 pub use snippets::*;
 
-/// "devsrv01", "devsrv01 and stor01", "devsrv01, stor01 and fw01", "a, b, c and 2 more".
+/// "atlas", "atlas and storage", "atlas, storage and fw01", "a, b, c and 2 more".
 pub fn join_names(names: &[String]) -> String {
     match names {
         [] => String::new(),

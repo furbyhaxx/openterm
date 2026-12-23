@@ -38,7 +38,7 @@ fn log(s: &State, content: &str) -> SessionLog {
     SessionLog {
         id: Uuid::new_v4(),
         host_id: Some(s.vault.hosts[0].id),
-        host_label: "devsrv01".into(),
+        host_label: "atlas".into(),
         started_at: Utc::now(),
         ended_at: None,
         bookmarked: false,
@@ -54,9 +54,9 @@ fn a_stored_log_opens_without_control_codes_and_can_be_searched_line_by_line() {
     s.storage = Some(dir.storage());
     s.keep_session_log(
         Some(s.vault.hosts[0].id),
-        "devsrv01".into(),
+        "atlas".into(),
         Utc::now(),
-        "\u{1b}[1;32mfurby@box\u{1b}[0m$ ls\r\nCargo.toml\r\nREADME.md\r\n".into(),
+        "\u{1b}[1;32msam@box\u{1b}[0m$ ls\r\nCargo.toml\r\nREADME.md\r\n".into(),
     );
     let id = s.vault.session_logs[0].id;
     assert!(s.vault.session_logs[0].content.is_empty(), "the text lives in its own file");
@@ -66,7 +66,7 @@ fn a_stored_log_opens_without_control_codes_and_can_be_searched_line_by_line() {
     assert_eq!(s.page(), Some(Page::LogDetail(id)));
     let view = &mut s.library.logs.view;
     assert_eq!(view.load, LogLoad::Ready);
-    assert_eq!(view.lines.as_slice(), ["furby@box$ ls", "Cargo.toml", "README.md"]);
+    assert_eq!(view.lines.as_slice(), ["sam@box$ ls", "Cargo.toml", "README.md"]);
 
     view.search = TextEdit::new("readme");
     view.refilter();
@@ -97,7 +97,7 @@ fn deleting_a_log_removes_its_file_and_undo_writes_it_back() {
     let mut s = state_with_hosts();
     let storage = dir.storage();
     s.storage = Some(storage.clone());
-    s.keep_session_log(None, "devsrv01".into(), Utc::now(), "uptime\r\n".into());
+    s.keep_session_log(None, "atlas".into(), Utc::now(), "uptime\r\n".into());
     let id = s.vault.session_logs[0].id;
     assert!(storage.read_log(id).is_ok());
 

@@ -37,14 +37,14 @@ pub fn address(s: &State, errors: &HostFormErrors, ui: &Ui) -> El {
         "Address",
         vec![
             form_field("he-label", "Name", &i.label, ui, |s| &mut s.hosts_ui.host.inputs.label)
-                .placeholder("devsrv01")
+                .placeholder("atlas")
                 .help(name_help)
                 .build(),
             form_field("he-host", "Hostname or IP address", &i.hostname, ui, |s| {
                 &mut s.hosts_ui.host.inputs.hostname
             })
             .mono()
-            .placeholder("10.0.55.50 or server.example.com")
+            .placeholder("10.0.0.50 or server.example.com")
             .error(errors.hostname.as_deref())
             .input(|t| t.input_mode(InputMode::Url).autofill(hobel::Autofill::Off))
             .build(),

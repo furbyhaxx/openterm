@@ -39,7 +39,7 @@ pub fn host_new(s: &mut State) {
 
 pub fn host_edit(s: &mut State) {
     many(s);
-    edit_named(s, "devsrv01");
+    edit_named(s, "atlas");
 }
 
 pub fn host_edit_open(s: &mut State) {
@@ -155,12 +155,12 @@ pub fn many(s: &mut State) {
         db,
         runner,
         host("staging", "10.20.1.5", "deploy", HostOsIcon::Ubuntu, Some(work_id), None),
-        host("nas", "10.10.190.41", "admin", HostOsIcon::Freebsd, homelab, Some(5)),
-        host("home-assistant", "10.0.55.60", "root", HostOsIcon::Docker, homelab, None),
-        host("pi-hole", "10.0.55.2", "pi", HostOsIcon::Debian, homelab, Some(2000)),
+        host("nas", "10.0.1.41", "admin", HostOsIcon::Freebsd, homelab, Some(5)),
+        host("home-assistant", "10.0.0.60", "root", HostOsIcon::Docker, homelab, None),
+        host("pi-hole", "10.0.0.2", "pi", HostOsIcon::Debian, homelab, Some(2000)),
         host("core-switch", "10.10.10.2", "admin", HostOsIcon::Router, network, None),
-        host("mac-mini", "10.0.55.70", "furby", HostOsIcon::Macos, None, Some(900)),
-        host("windows-vm", "10.0.55.81", "Administrator", HostOsIcon::Windows, None, None),
+        host("mac-mini", "10.0.0.70", "sam", HostOsIcon::Macos, None, Some(900)),
+        host("windows-vm", "10.0.0.81", "Administrator", HostOsIcon::Windows, None, None),
     ];
     hosts[3].tags = vec!["staging".into()];
     s.vault.hosts.extend(hosts);
@@ -183,15 +183,15 @@ pub fn few(s: &mut State) {
 
 fn discovery(s: &mut State, done: bool) {
     let known = s.vault.hosts.first().map(|h| h.hostname.clone()).unwrap_or_default();
-    let known_addr = known.parse::<Ipv4Addr>().unwrap_or(Ipv4Addr::new(10, 0, 55, 50));
+    let known_addr = known.parse::<Ipv4Addr>().unwrap_or(Ipv4Addr::new(10, 0, 0, 50));
     let mut found = vec![
         LanHost {
             addr: known_addr,
-            name: Some("devsrv01.lan".into()),
+            name: Some("atlas.lan".into()),
             banner: Some("SSH-2.0-OpenSSH_9.9".into()),
         },
         LanHost {
-            addr: Ipv4Addr::new(10, 0, 55, 2),
+            addr: Ipv4Addr::new(10, 0, 0, 2),
             name: Some("pihole.lan".into()),
             banner: Some("SSH-2.0-OpenSSH_9.2p1 Debian-2+deb12u3".into()),
         },
@@ -199,17 +199,17 @@ fn discovery(s: &mut State, done: bool) {
     if done {
         found.extend([
             LanHost {
-                addr: Ipv4Addr::new(10, 0, 55, 14),
+                addr: Ipv4Addr::new(10, 0, 0, 14),
                 name: None,
                 banner: Some("SSH-2.0-dropbear_2022.83".into()),
             },
             LanHost {
-                addr: Ipv4Addr::new(10, 0, 55, 33),
+                addr: Ipv4Addr::new(10, 0, 0, 33),
                 name: Some("printer-office-3rd-floor-east-wing.lan".into()),
                 banner: None,
             },
             LanHost {
-                addr: Ipv4Addr::new(10, 0, 55, 81),
+                addr: Ipv4Addr::new(10, 0, 0, 81),
                 name: Some("windows-vm.lan".into()),
                 banner: Some("SSH-2.0-OpenSSH_for_Windows_9.5".into()),
             },
@@ -218,7 +218,7 @@ fn discovery(s: &mut State, done: bool) {
     found.sort_by_key(|f| f.addr);
     let scan = &mut s.hosts_ui.scan;
     scan.found = found;
-    scan.nets = vec![LanNet { local: Ipv4Addr::new(10, 0, 55, 12), prefix_len: 24 }];
+    scan.nets = vec![LanNet { local: Ipv4Addr::new(10, 0, 0, 12), prefix_len: 24 }];
     scan.phase = if done { ScanPhase::Done { stopped: false } } else { ScanPhase::Scanning };
     s.open_page(super::pages::Page::Discovery);
 }

@@ -72,7 +72,7 @@ fn rule(label: &str, host_id: Uuid, kind: ForwardKind, bind: (&str, u16), target
 
 fn terminal_text(lines: usize) -> String {
     use std::fmt::Write as _;
-    const PROMPT: &str = "\u{1b}[1;32mfurbyhaxx@devsrv01\u{1b}[0m:\u{1b}[1;34m~/openterm\u{1b}[0m$ ";
+    const PROMPT: &str = "\u{1b}[1;32msam@atlas\u{1b}[0m:\u{1b}[1;34m~/openterm\u{1b}[0m$ ";
     let mut out = format!("{PROMPT}cargo build --release\r\n");
     for i in 0..lines {
         let _ = write!(
@@ -121,7 +121,7 @@ pub(super) fn fill(state: &mut State, hosts: [&mut Host; 4]) {
     let work = Identity {
         id: Uuid::new_v4(),
         label: "Work login".into(),
-        username: "furbyhaxx".into(),
+        username: "sam".into(),
         password: None,
         key_id: Some(pixel.id),
         updated_at: Utc::now(),
@@ -138,9 +138,9 @@ pub(super) fn fill(state: &mut State, hosts: [&mut Host; 4]) {
     state.vault.keys = vec![ed, pixel, farm, colleague];
     state.vault.identities = vec![work, router];
     state.vault.known_hosts = vec![
-        known("10.0.55.50", "ssh-ed25519", "k9xJ2f3pQ7mR8sT1uV4wX6yZ0aB2cD5eF8gH1iJ4kL0"),
-        known("stor01.lan", "ssh-ed25519", "Hp3Zt8WqLk1Rv6NxCy4Bj9MaEs2UdFo7GiTl5KnYe0A"),
-        known("10.10.190.21", "ecdsa-sha2-nistp256", "Vc9Xr2JmPb5NtLk8ZyHd1QeWs4UaFo7GiTn3KlYa6R0"),
+        known("10.0.0.50", "ssh-ed25519", "k9xJ2f3pQ7mR8sT1uV4wX6yZ0aB2cD5eF8gH1iJ4kL0"),
+        known("storage.lan", "ssh-ed25519", "Hp3Zt8WqLk1Rv6NxCy4Bj9MaEs2UdFo7GiTl5KnYe0A"),
+        known("10.0.1.21", "ecdsa-sha2-nistp256", "Vc9Xr2JmPb5NtLk8ZyHd1QeWs4UaFo7GiTn3KlYa6R0"),
         known("[10.10.10.10]:10022", "ssh-ed25519", "Rj5Ky1NvTb8ZxLm3CqHd7WaEs2UoFg9PiTn4KlYe6A0"),
         known("github.com", "ssh-ed25519", "+DiY3wvvV6TuJJhbpZisF/zLDA0zPMSvHdkr4UvCOqU"),
         known("git.viitrium.io", "rsa-sha2-512", "Tl8Qe4NzRb1XyKm6CjHd3WaVs9UoFg2PiTn7KlYr5A0"),
@@ -225,7 +225,7 @@ pub(super) fn key_deploy_failed(s: &mut State) {
     key_detail(s);
     s.library.keys.detail.deploy = Deploy::Failed {
         host: "pve01".into(),
-        reason: "authentication failed for root@10.10.190.21".into(),
+        reason: "authentication failed for root@10.0.1.21".into(),
     };
 }
 

@@ -24,7 +24,7 @@ fn snippet(s: &mut State, label: &str, script: &str) -> Uuid {
 #[test]
 fn a_snippet_reaches_only_the_terminal_that_was_chosen_with_its_values_filled_in() {
     let mut s = state_with_hosts();
-    let (first, mut first_rx) = connected(&mut s, "devsrv01");
+    let (first, mut first_rx) = connected(&mut s, "atlas");
     let (second, mut second_rx) = connected(&mut s, "pve01");
     s.active_session = Some(first);
     let id = snippet(&mut s, "Restart", "sudo systemctl restart {{service}}");
@@ -45,7 +45,7 @@ fn a_snippet_reaches_only_the_terminal_that_was_chosen_with_its_values_filled_in
 #[test]
 fn insert_types_without_pressing_enter_and_refuses_a_script_it_cannot_paste() {
     let mut s = state_with_hosts();
-    let (session, mut rx) = connected(&mut s, "devsrv01");
+    let (session, mut rx) = connected(&mut s, "atlas");
     let one = snippet(&mut s, "Disk", "df -h");
     let many = snippet(&mut s, "Update", "sudo pacman -Syu\nflatpak update -y");
 
@@ -54,7 +54,7 @@ fn insert_types_without_pressing_enter_and_refuses_a_script_it_cannot_paste() {
 
     s.run_snippet(many, session, SnippetMode::Insert);
     assert_eq!(typed(&mut rx), None, "two lines without paste mode would run the first one");
-    assert!(said(&s, "devsrv01"), "the user is told which terminal refused");
+    assert!(said(&s, "atlas"), "the user is told which terminal refused");
 
     s.run_snippet(many, session, SnippetMode::Run);
     assert_eq!(typed(&mut rx).as_deref(), Some("sudo pacman -Syu\nflatpak update -y\n"));
@@ -63,7 +63,7 @@ fn insert_types_without_pressing_enter_and_refuses_a_script_it_cannot_paste() {
 #[test]
 fn a_terminal_that_closed_while_the_question_was_open_gets_nothing() {
     let mut s = state_with_hosts();
-    let (gone, mut gone_rx) = connected(&mut s, "devsrv01");
+    let (gone, mut gone_rx) = connected(&mut s, "atlas");
     let (other, mut other_rx) = connected(&mut s, "pve01");
     let id = snippet(&mut s, "Restart", "sudo systemctl restart {{service}}");
     s.run_snippet(id, gone, SnippetMode::Run);

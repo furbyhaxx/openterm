@@ -4,7 +4,7 @@ use uuid::Uuid;
 use super::*;
 use crate::KeyKind;
 
-const HOME: &str = "/home/furby";
+const HOME: &str = "/home/sam";
 
 fn key(remote_path: &str, label: &str, fingerprint: &str) -> ImportKey {
     ImportKey {
@@ -33,7 +33,7 @@ Host bastion
 Host web1
   HostName 10.0.0.11
   ProxyJump bastion
-  IdentityFile /home/furby/.ssh/id_ed25519
+  IdentityFile /home/sam/.ssh/id_ed25519
   LocalForward 8080 127.0.0.1:80
 
 Host db1
@@ -50,14 +50,14 @@ fn source() -> ImportSource {
         home: HOME.into(),
         config: Some(CONFIG.into()),
         known_hosts: Some(
-            "devsrv01 ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl\n\
+            "atlas ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl\n\
              |1|c2FsdA==|aGFzaA== ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl\n\
              [10.0.0.11]:2222 ssh-rsa AAAAB3NzaC1yc2E=\n"
                 .into(),
         ),
         keys: vec![
             key("~/.ssh/id_ed25519", "id_ed25519", "SHA256:default"),
-            key("/home/furby/.ssh/id_work", "id_work", "SHA256:work"),
+            key("/home/sam/.ssh/id_work", "id_work", "SHA256:work"),
             key("~/.ssh/id_unused", "id_unused", "SHA256:unused"),
         ],
         ..ImportSource::default()
@@ -224,8 +224,8 @@ fn unpicked_key_files_still_link_when_the_keychain_holds_them() {
         home: HOME.into(),
         config: Some(CONFIG.into()),
         other_keys: vec![
-            ("/home/furby/.ssh/id_work".into(), "SHA256:work".into()),
-            ("/home/furby/.ssh/id_ed25519".into(), "SHA256:not-held".into()),
+            ("/home/sam/.ssh/id_work".into(), "SHA256:work".into()),
+            ("/home/sam/.ssh/id_ed25519".into(), "SHA256:not-held".into()),
         ],
         ..ImportSource::default()
     };
