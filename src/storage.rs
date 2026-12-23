@@ -218,11 +218,11 @@ fn open_vault(dir: &Path, home: KeyHome) -> (Option<DeviceKey>, Opened) {
                 Opened::Unreadable("The key that unlocks the vault is gone from this device.".into()),
             );
         }
-        Ok(None) => match create_key(dir, home) {
+        Err(e) if has_sealed => return (None, Opened::Unreadable(e)),
+        Ok(None) | Err(_) => match create_key(dir, home) {
             Ok(key) => key,
             Err(e) => return (None, Opened::Unreadable(e)),
         },
-        Err(e) => return (None, Opened::Unreadable(e)),
     };
     let mut problem = None;
     for (i, path) in sealed.iter().enumerate() {
@@ -329,7 +329,8 @@ fn read_key(dir: &Path, home: KeyHome) -> Result<Option<DeviceKey>, String> {
         Ok(Some(cred)) => decode_key(cred.secret())
             .map(Some)
             .ok_or_else(|| "The device key in the system keyring is damaged.".into()),
-        Ok(None) | Err(_) => Ok(None),
+        Ok(None) => Ok(None),
+        Err(e) => Err(format!("The system keyring with the vault's key can't be read: {e}.")),
     }
 }
 
