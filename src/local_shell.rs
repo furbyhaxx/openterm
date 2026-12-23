@@ -33,13 +33,25 @@ impl State {
         let (events, mut output) = mpsc::channel(256);
         session.cmd_tx = Some(commands);
         self.sessions.push(session);
-        self.active_session = Some(id);
         rt.spawn(spawn_local_shell(spec, rx, events));
         rt.spawn(async move {
-            while let Some(event) = output.recv().await {
-                handle.update_if(move |state, tx| state.handle_ssh_event(id, event, tx));
+            let mut batch = Vec::new();
+            while output.recv_many(&mut batch, 16).await != 0 {
+                // A local PTY can backpressure the writer while the window is suspended.
+                let (done, ready) = tokio::sync::oneshot::channel();
+                handle.update_if(move |state, tx| {
+                    let mut changed = false;
+                    for event in batch.drain(..) {
+                        changed |= state.handle_ssh_event(id, event, tx);
+                    }
+                    let _ = done.send(batch);
+                    changed
+                });
+                let Ok(reusable) = ready.await else { break };
+                batch = reusable;
             }
         });
+        self.show_session(id);
         tx.instant();
     }
 }

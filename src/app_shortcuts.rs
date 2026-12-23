@@ -21,7 +21,11 @@ pub(crate) fn handle(state: &mut crate::state::State, url: &str, tx: &mut hobel:
     let Some(AppUrl::Connect(id)) = parse_app_url(url) else {
         return false;
     };
-    state.connect_host(id, tx);
+    if state.vault.hosts.iter().any(|host| host.id == id) {
+        state.connect_host(id, tx);
+    } else {
+        state.notify_error("This shortcut points to a host that is no longer in the vault.");
+    }
     true
 }
 
