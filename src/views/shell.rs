@@ -13,7 +13,7 @@ use crate::views::ui::{icon_el, pad_edges, ts, vscroll, TOUCH};
 const WIDE_FROM: f32 = 720.0;
 const BOTTOM_NAV_H: f32 = 64.0;
 /// Session strip and key bar at the bottom of a phone's terminal.
-const PHONE_TERMINAL_BARS_H: f32 = 104.0;
+const PHONE_TERMINAL_BARS_H: f32 = 56.0;
 const RAIL_W: f32 = 84.0;
 
 pub fn view(s: &State, cx: &mut Cx<State>) -> El {
@@ -26,7 +26,6 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
     let gate = super::lock::gate_screen(s, &ui);
     let locked = gate.is_some();
     let terminal = !locked && s.page().is_none() && s.active_session.is_some();
-    s.terminal_under_bars.set(terminal && !wide);
     let (content, bars) = match gate {
         Some(gate) => (gate, 0.0),
         None if wide => (wide_shell(s, cx, &ui), 0.0),
@@ -53,10 +52,8 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
     )
     .fill(if locked {
         ui.bg
-    } else if wide {
+    } else if wide || terminal {
         ui.nav_bg
-    } else if terminal {
-        ui.term_strip_bg
     } else {
         ui.bg
     })

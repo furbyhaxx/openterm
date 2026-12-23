@@ -11,9 +11,13 @@ pub mod pages;
 pub mod sftp_actions;
 pub mod shortcuts;
 pub mod ssh_actions;
+pub mod terminal_actions;
+pub mod terminal_demo;
+pub mod terminal_menu;
 pub mod types;
 pub mod updater_actions;
 pub mod zellij_actions;
+pub mod zellij_menu;
 
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -75,16 +79,12 @@ pub struct State {
     pub session_passwords: HashMap<Uuid, String>,
     pub library: LibraryUi,
     pub sync_draft: SyncDraft,
-    pub zellij_picker_open: bool,
-    pub zellij_dialog: Option<zellij_actions::ZellijDialog>,
     pub lan_prefix: String,
     pub lan_scanning: bool,
     pub lan_results: Vec<String>,
     pub toast: Option<String>,
     pub updater: UpdaterState,
     pub demo_scene: bool,
-    /// Set by the view: a phone's terminal, always dark, reaches under the status bar.
-    pub terminal_under_bars: std::cell::Cell<bool>,
     pub edits: FormEdits,
     /// The terminal keeps the soft keyboard up while this is true (its caret holds the IME).
     pub soft_keyboard: bool,
@@ -133,22 +133,18 @@ impl Default for State {
             session_passwords: HashMap::new(),
             library: LibraryUi::default(),
             sync_draft: SyncDraft::default(),
-            zellij_picker_open: false,
-            zellij_dialog: None,
             lan_prefix: "10.0.55".into(),
             lan_scanning: false,
             lan_results: Vec::new(),
             toast: None,
             updater: UpdaterState::new(auto_update),
             demo_scene: false,
-            terminal_under_bars: std::cell::Cell::new(false),
             soft_keyboard: false,
             import_wizard: ImportWizard::default(),
             soft_keyboard_seen: false,
             edits: FormEdits {
                 lan_prefix: hobel::TextEdit::new("10.0.55"),
                 sync_path: hobel::TextEdit::new(".config/openterm/vault.openterm.enc"),
-                zellij_new_name: hobel::TextEdit::new("main"),
                 ..FormEdits::default()
             },
         }

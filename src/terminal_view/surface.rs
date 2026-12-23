@@ -1,25 +1,38 @@
 //! The terminal canvas: the grid element with its cursor, input method caret, preedit,
-//! selection, zoom readout and inline images, and the gestures wired onto it.
+//! selection, link choice, inline images and bell flash, the pill that leads back to live
+//! output, and the gestures wired onto it.
 
-use hobel::{el, grid, row, text, Cx, Direction, El, ImePurpose, KeyEvent, SurfaceFit, Tx};
-use openterm_core::find_theme;
-use openterm_term::terminal::{CursorShapeKind, CursorSnapshot};
+use hobel::{col, el, grid, row, text, Cursor, Cx, Direction, El, ImePurpose, KeyEvent, Spring, SurfaceFit, Tx};
+use hobel_icons as icons;
+use openterm_core::{find_theme, BellMode};
+use openterm_term::terminal::CursorShapeKind;
 use uuid::Uuid;
 
 use super::metrics::{font_size_of, Metrics};
 use super::rows::{build_rows, Paint};
-use super::{gestures, input, selection};
-use crate::state::{State, TerminalSession};
-use crate::theme::{hex, hexa, palette, Palette};
-use crate::views::ui::{border_bottom, ts};
+use super::view_state::LinkMenu;
+use super::{gestures, input, motion, popup, selection};
+use crate::state::{ConnectionStatus, State, TerminalSession};
+use crate::theme::{hex, palette, Palette};
+use crate::views::ui::{border_bottom, icon_el, mono, ts, TOUCH};
 
 const CURSOR_ALPHA: f32 = 0.55;
 const UNDERLINE_CURSOR: f32 = 2.5;
 const BEAM_CURSOR: f32 = 2.0;
 const ZOOM_READOUT_FONT: f32 = 15.0;
+/// Space between the window edge and the first column and row of text.
+const TEXT_PAD_X: f32 = 8.0;
+const TEXT_PAD_Y: f32 = 4.0;
+/// The bell's flash at its strongest, as a share of the text colour laid over the screen.
+const BELL_FLASH_ALPHA: f32 = 0.16;
+const PILL_GAP: f32 = 12.0;
+const LINK_CARD_WIDTH: f32 = 320.0;
+const LINK_LINE_H: f32 = 18.0;
+const LINK_HEADER_PAD: f32 = 12.0;
 
 pub fn build_terminal_surface(sess: &TerminalSession, state: &State, cx: &Cx<State>) -> El {
-    let theme_id = sess.theme_id.as_deref().unwrap_or(&state.vault.settings.terminal_theme_id);
+    let settings = &state.vault.settings;
+    let theme_id = sess.theme_id.as_deref().unwrap_or(&settings.terminal_theme_id);
     let theme = find_theme(theme_id);
     let (bg, fg) = (hex(theme.background), hex(theme.foreground));
     let metrics = Metrics::new(font_size_of(state, sess));
@@ -29,11 +42,20 @@ pub fn build_terminal_surface(sess: &TerminalSession, state: &State, cx: &Cx<Sta
     let keyboard = state.soft_keyboard && state.active_session == Some(sess_id);
     let keyboard_up = cx.keyboard_inset() > 0.0;
     let touch_ui = cx.touch_controls();
-    let p = palette(state.vault.settings.appearance, cx.system_dark());
+    let p = palette(settings.appearance, cx.system_dark());
 
     let paint = Paint { theme, metrics };
-    let grid_rows = build_rows(&sess.term, &paint, sess.view.selection, &mut sess.view.rows.borrow_mut());
+    let link = sess.view.hover.as_ref().filter(|_| sess.view.link_key).map(|h| &h.span);
+    let grid_rows = build_rows(&sess.term, &paint, sess.view.selection, link, &mut sess.view.rows.borrow_mut());
     let cursor = sess.term.cursor();
+    let shape = if cursor.program_set { cursor.shape } else { motion::default_shape(settings.cursor_style) };
+    let pointer = if link.is_some() {
+        Cursor::Pointer
+    } else if touch_ui {
+        Cursor::Default
+    } else {
+        Cursor::Text
+    };
 
     let mut term_grid = grid(cols, cell_w, cell_h, grid_rows)
         .key(gestures::grid_key(sess_id))
@@ -44,6 +66,7 @@ pub fn build_terminal_surface(sess: &TerminalSession, state: &State, cx: &Cx<Sta
         .min_h(0.0)
         .clip_soft(0.0)
         .fill(bg)
+        .cursor(pointer)
         .focusable(true)
         .label(format!("Terminal {}", sess.title))
         .on_key(move |s: &mut State, ev: &KeyEvent, tx: &mut Tx| {
@@ -55,22 +78,34 @@ pub fn build_terminal_surface(sess: &TerminalSession, state: &State, cx: &Cx<Sta
                 gestures::paste_clipboard(s, sess_id, tx);
                 return true;
             }
-            input::handle_key_event(s, sess_id, ev)
+            input::handle_key_event(s, sess_id, ev, tx)
         })
         .on_paste(move |s: &mut State, pasted: &str, _tx: &mut Tx| {
-            if let Some(sess) = s.sessions.iter_mut().find(|x| x.id == sess_id) {
-                gestures::paste_text(sess, pasted);
-            }
+            s.request_paste(sess_id, pasted);
         })
         .on_press_tx(move |s: &mut State, tx: &mut Tx| gestures::tap(s, sess_id, metrics, tx))
-        .on_double_press_tx(move |s: &mut State, tx: &mut Tx| gestures::double_tap(s, sess_id, tx))
+        .on_double_press_tx(move |s: &mut State, tx: &mut Tx| gestures::double_tap(s, sess_id, touch_ui, tx))
         .on_secondary_press_local(move |s: &mut State, at, tx: &mut Tx| gestures::long_press(s, sess_id, metrics, at, tx))
+        .on_pointer_move_local(move |s: &mut State, ev, tx: &mut Tx| gestures::hover(s, sess_id, metrics, ev, tx))
+        .on_hover_change(move |s: &mut State, inside, tx: &mut Tx| {
+            if inside {
+                tx.live_only();
+            } else {
+                gestures::hover_leave(s, sess_id, tx);
+            }
+        })
         .on_wheel(move |s: &mut State, ev, _tx: &mut Tx| gestures::wheel(s, sess_id, metrics, ev))
         .on_drag(move |s: &mut State, drag, tx: &mut Tx| gestures::drag(s, sess_id, metrics, touch_ui, drag, tx))
-        .on_magnify(move |s: &mut State, ev, _tx: &mut Tx| gestures::pinch(s, sess_id, ev));
+        .on_magnify(move |s: &mut State, ev, _tx: &mut Tx| gestures::pinch(s, sess_id, ev))
+        .on_drawn_layout_tx(move |s: &mut State, rect, tx| {
+            if !apply_layout(s, sess_id, metrics, rect) {
+                tx.live_only();
+            }
+        })
+        .on_mount(move |_s: &mut State, tx: &mut Tx| tx.focus_when_shown(gestures::grid_key(sess_id), false));
 
     if cursor.visible
-        && let Some(cursor_el) = cursor_element(sess_id, cursor, metrics, hex(theme.cursor))
+        && let Some(cursor_el) = cursor_element(sess, shape, metrics, hex(theme.cursor))
     {
         term_grid = term_grid.grid_caret(cursor.col, cursor.row).child(cursor_el);
     }
@@ -89,20 +124,9 @@ pub fn build_terminal_surface(sess: &TerminalSession, state: &State, cx: &Cx<Sta
             term_grid = term_grid.child(preedit_element(sess, metrics, (at.0, at.1), bg, fg));
         }
     }
-
-    let mut root = el()
-        .key(format!("term-root/{sess_id}"))
-        .w_full()
-        .h_full()
-        .min_w(0.0)
-        .min_h(0.0)
-        .clip_soft(0.0)
-        .fill(bg)
-        .child(term_grid);
-
     for (pl, vis_row) in sess.term.visible_placements() {
         if let Some((_, px)) = sess.pixel_cache.get(&pl.image_id) {
-            root = root.child(
+            term_grid = term_grid.child(
                 el().key(format!("term-img/{sess_id}/{}-{}", pl.image_id, pl.placement_id))
                     .absolute(pl.col as f32 * cell_w, vis_row as f32 * cell_h)
                     .w(f32::from(pl.cols.max(1)) * cell_w)
@@ -112,39 +136,76 @@ pub fn build_terminal_surface(sess: &TerminalSession, state: &State, cx: &Cx<Sta
             );
         }
     }
-    for overlay in selection::overlay(sess, metrics, &p, f32::from(cols) * cell_w) {
-        root = root.child(overlay);
+    let grid_w = f32::from(cols) * cell_w;
+    for overlay in selection::overlay(sess, metrics, &p, grid_w) {
+        term_grid = term_grid.child(overlay);
+    }
+    if let Some(menu) = &sess.view.link_menu {
+        term_grid = term_grid.child(link_card(sess_id, menu, metrics, &p, (grid_w, f32::from(rows) * cell_h)));
+    }
+
+    let mut root = el()
+        .key(format!("term-root/{sess_id}"))
+        .w_full()
+        .h_full()
+        .min_w(0.0)
+        .min_h(0.0)
+        .clip_soft(0.0)
+        .fill(bg)
+        .child(
+            el().w_full()
+                .h_full()
+                .min_w(0.0)
+                .min_h(0.0)
+                .pl(TEXT_PAD_X)
+                .pt(TEXT_PAD_Y)
+                .child(term_grid),
+        );
+
+    if settings.bell_mode == BellMode::Visual {
+        root = root.child(
+            el().key(format!("term-bell/{sess_id}"))
+                .absolute(0.0, 0.0)
+                .w_full()
+                .h_full()
+                .fill(fg.alpha(BELL_FLASH_ALPHA))
+                .live_opacity(sess.view.bell.smooth(Spring::smooth(0.22, 0.0)))
+                .a11y_hidden(),
+        );
+    }
+    if let Some(pill) = reading_pill(sess, &p, touch_ui) {
+        root = root.child(pill);
     }
     if sess.view.pinch.is_some() {
         root = root.child(zoom_readout(sess, &p, metrics.size));
     }
-
     if keyboard {
         root = root.child(keyboard_watch(sess_id, keyboard_up));
     }
-
-    root.on_drawn_layout_tx(move |s: &mut State, rect, tx| {
-        if !apply_layout(s, sess_id, metrics, rect) {
-            tx.live_only();
-        }
-    })
+    root
 }
 
-fn cursor_element(sess_id: Uuid, cursor: CursorSnapshot, m: Metrics, color: hobel::Color) -> Option<El> {
-    let (w, h, dy) = match cursor.shape {
+fn cursor_element(sess: &TerminalSession, shape: CursorShapeKind, m: Metrics, color: hobel::Color) -> Option<El> {
+    let cursor = sess.term.cursor();
+    let (w, h, dy) = match shape {
         CursorShapeKind::Block => (m.cell_w, m.cell_h, 0.0),
         CursorShapeKind::Underline => (m.cell_w, UNDERLINE_CURSOR, m.cell_h - UNDERLINE_CURSOR),
         CursorShapeKind::Beam => (BEAM_CURSOR, m.cell_h, 0.0),
         CursorShapeKind::Hidden => return None,
     };
-    Some(
-        el().key(format!("term-cursor/{sess_id}"))
-            .absolute(f32::from(cursor.col) * m.cell_w, f32::from(cursor.row) * m.cell_h + dy)
-            .w(w)
-            .h(h)
-            .fill(color.alpha(CURSOR_ALPHA))
-            .a11y_hidden(),
-    )
+    let at = el()
+        .key(format!("term-cursor/{}", sess.id))
+        .absolute(f32::from(cursor.col) * m.cell_w, f32::from(cursor.row) * m.cell_h + dy)
+        .w(w)
+        .h(h)
+        .live_opacity(sess.view.blink.live())
+        .a11y_hidden();
+    let inactive = !sess.view.window_focused || sess.status != ConnectionStatus::Connected;
+    Some(if shape == CursorShapeKind::Block && inactive {
+        at.border(1.0, color)
+    } else {
+        at.fill(color.alpha(CURSOR_ALPHA))
+    })
 }
 
 /// The input method's composition (not Latin, so not typed yet) underlined at the cursor.
@@ -161,9 +222,73 @@ fn preedit_element(sess: &TerminalSession, m: Metrics, at: (u16, u16), bg: hobel
     .child(text(sess.view.preedit.clone()).font(m.font).color(fg))
 }
 
+/// What a tap on a link offers: where it leads, Open and Copy.
+fn link_card(sess_id: Uuid, menu: &LinkMenu, m: Metrics, p: &Palette, bounds: (f32, f32)) -> El {
+    let width = (bounds.0 - 2.0 * popup::GAP).clamp(160.0, LINK_CARD_WIDTH);
+    let differs = menu.text.trim() != menu.url;
+    let lines = 1 + usize::from(differs);
+    let size = (width, popup::BUTTON_HEIGHT + 2.0 * LINK_HEADER_PAD + LINK_LINE_H * lines as f32 + 1.0);
+    let (cell_col, cell_row) = menu.cell;
+    let x = (f32::from(cell_col) + 0.5) * m.cell_w;
+    let top = f32::from(cell_row) * m.cell_h;
+    let at = popup::place(x, top, top + m.cell_h, size, bounds);
+
+    let mut header = col().w_full().px(LINK_HEADER_PAD).py(LINK_HEADER_PAD).gap(0.0);
+    if differs {
+        header = header.child(text(menu.text.clone()).font(ts(13.0, 600.0)).color(p.text).truncate());
+    }
+    header = header.child(text(menu.url.clone()).font(mono(12.0, 400.0)).color(p.text_muted).truncate());
+    let buttons = popup::buttons(
+        vec![
+            popup::button(format!("term-link-open/{sess_id}"), "Open", p, move |s: &mut State, tx: &mut Tx| s.open_link(sess_id, tx)),
+            popup::button(format!("term-link-copy/{sess_id}"), "Copy", p, move |s: &mut State, tx: &mut Tx| s.copy_link(sess_id, tx)),
+        ],
+        p,
+    );
+    popup::card(format!("term-link-menu/{sess_id}"), at, width, p)
+        .child(header)
+        .child(el().w_full().h(1.0).fill(p.border))
+        .child(buttons)
+}
+
+/// The pill that leads back from reading the scrollback to the live end, saying how much
+/// output came while the screen stood still.
+fn reading_pill(sess: &TerminalSession, p: &Palette, touch: bool) -> Option<El> {
+    if sess.term.display_offset() == 0 {
+        return None;
+    }
+    let id = sess.id;
+    let label = match sess.term.new_lines_below() {
+        0 => "Back to live".to_owned(),
+        1 => "1 new line".to_owned(),
+        n => format!("{n} new lines"),
+    };
+    let pill = row()
+        .key(format!("term-pill/{id}"))
+        .h(if touch { TOUCH } else { 32.0 })
+        .px(16.0)
+        .gap(8.0)
+        .items_center()
+        .radius(TOUCH / 2.0)
+        .fill(p.surface_elevated)
+        .border(1.0, p.border)
+        .press_fill(p.surface_pressed)
+        .on_press(move |s: &mut State| gestures::jump_to_live(s, id))
+        .label(label.clone())
+        .child(icon_el(&icons::ARROW_DOWN, 16.0, p.accent))
+        .child(text(label).font(ts(13.0, 600.0)).color(p.text));
+    let dock = col()
+        .key(format!("term-pill-dock/{id}"))
+        .absolute(0.0, 0.0)
+        .w_full()
+        .h_full()
+        .justify_end()
+        .pb(PILL_GAP);
+    Some(if touch { dock.items_start().pl(PILL_GAP) } else { dock.items_center() }.child(pill))
+}
+
 /// The font size and grid a pinch lands on, centred at the top of the terminal.
 fn zoom_readout(sess: &TerminalSession, p: &Palette, size: u8) -> El {
-    let size = format!("{size} pt  ");
     row()
         .key(format!("term-zoom/{}", sess.id))
         .absolute(0.0, 16.0)
@@ -174,12 +299,12 @@ fn zoom_readout(sess: &TerminalSession, p: &Palette, size: u8) -> El {
                 .px(16.0)
                 .py(10.0)
                 .radius(12.0)
-                .fill(hexa(0x000000, 0xD0))
+                .fill(p.surface_elevated)
                 .border(1.0, p.border)
                 .child(
-                    text(format!("{size}{}×{}", sess.term.cols(), sess.term.rows()))
+                    text(format!("{size} pt  {}×{}", sess.term.cols(), sess.term.rows()))
                         .font(ts(ZOOM_READOUT_FONT, 600.0))
-                        .color(hex(0xF1F5F9)),
+                        .color(p.text),
                 ),
         )
 }

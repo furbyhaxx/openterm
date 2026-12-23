@@ -266,13 +266,6 @@ pub fn active_modal(s: &State, ui: &Ui) -> Option<El> {
         return Some(super::snippets::snippet_prompt_modal(prompt, ui));
     }
 
-    if let Some(dialog) = super::zellij_ui::zellij_dialog_modal(s, p) {
-        return Some(dialog);
-    }
-    if let Some(picker) = super::zellij_ui::zellij_picker_modal(s, p) {
-        return Some(picker);
-    }
-
     None
 }
 

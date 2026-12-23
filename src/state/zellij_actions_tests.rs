@@ -6,6 +6,10 @@ use uuid::Uuid;
 
 use crate::state::{ConnectionStatus, State, TerminalSession};
 
+fn last_notice(state: &State) -> Option<&str> {
+    state.notices.items().last().map(|n| n.text.as_str())
+}
+
 fn state_with_session() -> (State, Uuid, mpsc::Receiver<SshCommand>) {
     let mut state = State::default();
     let id = Uuid::new_v4();
@@ -66,7 +70,7 @@ fn actions_without_an_attached_session_are_refused_instead_of_hitting_a_guessed_
     let (mut state, id, mut rx) = state_with_session();
     state.zellij_run(id, ZellijAction::NewTab { name: None });
     assert_eq!(
-        state.toast.as_deref(),
+        last_notice(&state),
         Some("Not attached to a Zellij session.")
     );
     assert!(
@@ -260,7 +264,7 @@ fn failed_actions_and_ended_sessions_reach_the_user() {
         &mut Tx::default(),
     );
     assert_eq!(
-        state.toast.as_deref(),
+        last_notice(&state),
         Some("Zellij new pane: Session 'work' not found. The following sessions are active:")
     );
 
@@ -272,7 +276,7 @@ fn failed_actions_and_ended_sessions_reach_the_user() {
         },
         &mut Tx::default(),
     );
-    assert_eq!(state.toast.as_deref(), Some("Zellij session work ended."));
+    assert_eq!(last_notice(&state), Some("Zellij session work ended."));
     assert!(state.sessions[0].zellij.active_session.is_none());
 }
 
@@ -280,12 +284,7 @@ fn failed_actions_and_ended_sessions_reach_the_user() {
 fn session_names_with_slashes_are_rejected_before_anything_is_typed() {
     let (mut state, id, mut rx) = state_with_session();
     state.zellij_attach(id, "a/b", true);
-    assert!(
-        state
-            .toast
-            .as_deref()
-            .is_some_and(|t| t.contains("cannot contain"))
-    );
+    assert!(last_notice(&state).is_some_and(|t| t.contains("cannot contain")));
     assert!(drain(&mut rx).is_empty());
 }
 

@@ -1,3 +1,4 @@
+use std::cell::RefCell;
 use std::collections::hash_map::DefaultHasher;
 use std::hash::{Hash, Hasher};
 use std::sync::{Arc, Mutex};
@@ -7,13 +8,32 @@ use alacritty_terminal::grid::{Dimensions, Scroll};
 use alacritty_terminal::index::{Column, Line, Point};
 use alacritty_terminal::term::cell::Flags as AlacFlags;
 use alacritty_terminal::term::{Config, Term, TermMode};
-use alacritty_terminal::vte::ansi::{Color as AlacColor, CursorShape, NamedColor, Processor};
+use alacritty_terminal::vte::ansi::{Color as AlacColor, CursorShape, CursorStyle, NamedColor, Processor};
 
 use crate::demux::{DemuxChunk, EscapeDemuxer};
 use crate::graphics::iterm2::{parse_iterm2_file, place_iterm2};
 use crate::graphics::kitty::KittyProcessor;
 use crate::graphics::sixel::decode_sixel;
 use crate::graphics::{ImagePlacement, ImageSizeSpec, ImageStore};
+
+mod lines;
+mod links;
+mod search;
+
+pub use links::LinkSpan;
+pub use search::{RowHit, SearchHit, SearchStatus, MAX_SEARCH_HITS};
+
+/// Lines the grid may hold above the scrollback limit between two trims, so the lines pushed
+/// into history can be counted exactly even where the limit is reached.
+const HISTORY_HEADROOM: usize = 4096;
+
+/// Output bytes handed to the parser at once; one byte scrolls at most one line, so the
+/// history never outgrows its headroom within a slice.
+const FEED_SLICE: usize = 2048;
+
+/// The default cursor style the terminal is created with: a shape no escape sequence can set,
+/// so a style the program chose is told apart from none.
+const UNSET_CURSOR: CursorStyle = CursorStyle { shape: CursorShape::HollowBlock, blinking: false };
 
 #[derive(Clone, Copy, Debug)]
 struct TermSize {
@@ -115,13 +135,11 @@ pub struct CursorSnapshot {
     pub row: u16,
     pub shape: CursorShapeKind,
     pub visible: bool,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct SearchMatch {
-    pub abs_line: i32,
-    pub start_col: usize,
-    pub end_col: usize,
+    /// Whether the cursor blinks. Only meaningful when `program_set`.
+    pub blinking: bool,
+    /// Whether the program chose this shape and blinking with DECSCUSR. When it did not, the
+    /// user's default cursor applies and `shape` and `blinking` are placeholders.
+    pub program_set: bool,
 }
 
 pub struct OpenTerm {
@@ -139,6 +157,13 @@ pub struct OpenTerm {
     pub scrollback_limit: usize,
     pub image_protocols_enabled: bool,
     generation: u64,
+    /// Changes when the text changes (output, resize), not when the view scrolls.
+    content_gen: u64,
+    /// Lines pushed into the scrollback since the terminal was created.
+    lines_scrolled: u64,
+    /// `lines_scrolled` at the moment the view left the bottom, while it is scrolled up.
+    reading_since: Option<u64>,
+    search: RefCell<search::SearchState>,
     out_responses: Vec<Vec<u8>>,
 }
 
@@ -151,7 +176,8 @@ impl OpenTerm {
             events: Arc::clone(&events),
         };
         let config = Config {
-            scrolling_history: scrollback_limit,
+            scrolling_history: scrollback_limit + HISTORY_HEADROOM,
+            default_cursor_style: UNSET_CURSOR,
             ..Config::default()
         };
         let term = Term::new(
@@ -177,6 +203,10 @@ impl OpenTerm {
             scrollback_limit,
             image_protocols_enabled: true,
             generation: 1,
+            content_gen: 1,
+            lines_scrolled: 0,
+            reading_since: None,
+            search: RefCell::new(search::SearchState::default()),
             out_responses: Vec::new(),
         }
     }
@@ -195,6 +225,39 @@ impl OpenTerm {
 
     pub fn generation(&self) -> u64 {
         self.generation
+    }
+
+    /// Changes whenever the text does (output, resize, clearing), and not when the view only
+    /// scrolls.
+    pub fn content_generation(&self) -> u64 {
+        self.content_gen
+    }
+
+    /// Lines pushed into the scrollback since the terminal was created.
+    pub fn lines_scrolled(&self) -> u64 {
+        self.lines_scrolled
+    }
+
+    /// A number that stays with the text of grid line `line` as output scrolls it up, unlike the
+    /// line index itself. Meaningless across a resize or a history clear.
+    pub fn line_serial(&self, line: i32) -> i64 {
+        i64::from(line) + self.lines_scrolled as i64
+    }
+
+    /// The grid line a [`line_serial`](Self::line_serial) is at now.
+    pub fn line_from_serial(&self, serial: i64) -> i32 {
+        (serial - self.lines_scrolled as i64).clamp(i64::from(i32::MIN), i64::from(i32::MAX)) as i32
+    }
+
+    /// How many lines of output arrived below the view since it was scrolled up: zero at the
+    /// bottom, never more than the lines below the view.
+    pub fn new_lines_below(&self) -> usize {
+        match self.reading_since {
+            Some(since) if self.display_offset() > 0 => {
+                usize::try_from(self.lines_scrolled - since).unwrap_or(usize::MAX).min(self.display_offset())
+            }
+            _ => 0,
+        }
     }
 
     pub fn display_offset(&self) -> usize {
@@ -255,18 +318,30 @@ impl OpenTerm {
             rows: rows as usize,
         });
         self.generation = self.generation.wrapping_add(1);
+        self.content_gen = self.content_gen.wrapping_add(1);
     }
 
     pub fn scroll_display(&mut self, delta_lines: i32) {
         if delta_lines != 0 {
             self.term.scroll_display(Scroll::Delta(delta_lines));
             self.generation = self.generation.wrapping_add(1);
+            self.note_reading_position();
         }
     }
 
     pub fn scroll_to_bottom(&mut self) {
         self.term.scroll_display(Scroll::Bottom);
         self.generation = self.generation.wrapping_add(1);
+        self.reading_since = None;
+    }
+
+    /// Remembers where the view left the bottom, or forgets it back at the bottom.
+    fn note_reading_position(&mut self) {
+        if self.display_offset() == 0 {
+            self.reading_since = None;
+        } else if self.reading_since.is_none() {
+            self.reading_since = Some(self.lines_scrolled);
+        }
     }
 
     pub fn clear_screen(&mut self) {
@@ -376,16 +451,42 @@ impl OpenTerm {
             }
         }
         self.generation = self.generation.wrapping_add(1);
+        self.content_gen = self.content_gen.wrapping_add(1);
+    }
+
+    /// Output was dropped before it reached the terminal because the app could not keep up:
+    /// forgets any escape sequence that was cut in half and says so in the text.
+    pub fn mark_output_lost(&mut self, bytes: usize) {
+        self.demux = EscapeDemuxer::new();
+        self.processor = Processor::new();
+        self.kitty = KittyProcessor::default();
+        let note = format!("\x1b[0m\r\n\x1b[2m[{} KiB of output skipped]\x1b[0m\r\n", bytes.div_ceil(1024));
+        self.feed(note.as_bytes());
     }
 
     fn advance_with_scroll(&mut self, bytes: &[u8]) {
-        let before = self.term.grid().history_size() as i32;
-        self.processor.advance(&mut self.term, bytes);
-        if !self.term.mode().contains(TermMode::ALT_SCREEN) {
-            let delta = self.term.grid().history_size() as i32 - before;
-            if delta > 0 {
-                self.images.shift_all_lines(-delta);
+        for slice in bytes.chunks(FEED_SLICE) {
+            let was_alt = self.term.mode().contains(TermMode::ALT_SCREEN);
+            let before = self.term.grid().history_size();
+            self.processor.advance(&mut self.term, slice);
+            if was_alt || self.term.mode().contains(TermMode::ALT_SCREEN) {
+                continue;
             }
+            let after = self.term.grid().history_size();
+            if after > before {
+                self.lines_scrolled += (after - before) as u64;
+                self.images.shift_all_lines(-((after - before) as i32));
+            } else if after < before {
+                self.reading_since = None;
+            }
+            if after > self.scrollback_limit {
+                let grid = self.term.grid_mut();
+                grid.update_history(self.scrollback_limit);
+                grid.update_history(self.scrollback_limit + HISTORY_HEADROOM);
+            }
+        }
+        if self.display_offset() == 0 {
+            self.reading_since = None;
         }
     }
 
@@ -413,21 +514,25 @@ impl OpenTerm {
         let cursor = self.term.renderable_content().cursor;
         let display_offset = self.term.grid().display_offset() as i32;
         let vis_row = cursor.point.line.0 + display_offset;
-        let visible = self.term.mode().contains(TermMode::SHOW_CURSOR)
-            && vis_row >= 0
-            && vis_row < self.rows as i32
-            && cursor.shape != CursorShape::Hidden;
-        let shape = match cursor.shape {
+        let style = self.term.cursor_style();
+        let shape = match style.shape {
             CursorShape::Block | CursorShape::HollowBlock => CursorShapeKind::Block,
             CursorShape::Underline => CursorShapeKind::Underline,
             CursorShape::Beam => CursorShapeKind::Beam,
             CursorShape::Hidden => CursorShapeKind::Hidden,
         };
+        let visible = self.term.mode().contains(TermMode::SHOW_CURSOR)
+            && vis_row >= 0
+            && vis_row < self.rows as i32
+            && shape != CursorShapeKind::Hidden;
+        let program_set = style != UNSET_CURSOR;
         CursorSnapshot {
             col: cursor.point.column.0 as u16,
             row: vis_row.max(0) as u16,
             shape,
             visible,
+            blinking: program_set && style.blinking,
+            program_set,
         }
     }
 
@@ -523,34 +628,37 @@ impl OpenTerm {
         out.join("\n")
     }
 
-    pub fn search(&self, query: &str) -> Vec<SearchMatch> {
-        if query.is_empty() {
-            return Vec::new();
-        }
-        let needle = query.to_ascii_lowercase();
-        let grid = self.term.grid();
-        let start = -(grid.history_size() as i32);
-        let end = grid.screen_lines() as i32;
-        let mut hits = Vec::new();
-        for abs_line in start..end {
-            let text = self.line_text(abs_line);
-            let hay = text.to_ascii_lowercase();
-            let mut offset = 0;
-            while let Some(pos) = hay[offset..].find(&needle) {
-                let start_col = offset + pos;
-                let end_col = start_col + needle.len();
-                hits.push(SearchMatch {
-                    abs_line,
-                    start_col,
-                    end_col,
-                });
-                offset = end_col.max(start_col + 1);
-                if hits.len() >= 500 {
-                    return hits;
+    /// All the text the terminal holds, scrollback included, one line per row (wrapped rows
+    /// joined) and without trailing blank lines.
+    pub fn all_text(&self) -> String {
+        let (first, last) = self.text_extent();
+        self.selection_text(first, last)
+    }
+
+    /// The shell's working directory as it last reported it (OSC 7), as a plain path.
+    pub fn cwd_path(&self) -> Option<String> {
+        let rest = self.cwd.as_deref()?.strip_prefix("file://")?;
+        let path = &rest[rest.find('/')?..];
+        let mut bytes = Vec::with_capacity(path.len());
+        let raw = path.as_bytes();
+        let mut i = 0;
+        while i < raw.len() {
+            let escaped = (raw[i] == b'%')
+                .then(|| raw.get(i + 1..i + 3))
+                .flatten()
+                .and_then(|h| u8::from_str_radix(std::str::from_utf8(h).ok()?, 16).ok());
+            match escaped {
+                Some(b) => {
+                    bytes.push(b);
+                    i += 3;
+                }
+                None => {
+                    bytes.push(raw[i]);
+                    i += 1;
                 }
             }
         }
-        hits
+        String::from_utf8(bytes).ok().filter(|p| !p.is_empty())
     }
 
     /// Text of the cells from `start` to `end` (inclusive, `(absolute line, column)` pairs in

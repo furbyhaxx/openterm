@@ -5,39 +5,52 @@ use hobel::{Ime, Key, KeyEvent, Tx};
 use openterm_term::{encode_key_bytes, ExtraKey, KeyModState};
 use uuid::Uuid;
 
+use super::motion;
 use crate::state::{State, TerminalSession};
 
 const BACKSPACE: u8 = 0x7f;
 const ENTER: u8 = b'\r';
 
 /// Types `bytes` into the session: the screen follows the cursor again and a selection ends.
+/// Nothing happens while the session is not connected.
 pub fn send_input(sess: &mut TerminalSession, bytes: Vec<u8>) {
-    if bytes.is_empty() {
+    if !sess.send_bytes(bytes) {
         return;
     }
     if sess.term.display_offset() > 0 {
         sess.term.scroll_to_bottom();
     }
     sess.view.selection = None;
-    sess.send_bytes(bytes);
 }
 
 /// Window-wide keymap hook: while the soft keyboard is up its keys belong to the terminal even
 /// when focus sits on a key-bar button, but never when a text field is being edited or a modal
 /// covers the terminal.
 pub fn on_key_capture(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
-    let modal = s.host_editor.is_some() || s.host_key_prompt.is_some() || s.password_prompt.is_some() || s.library.snippets.prompt.is_some() || s.zellij_picker_open;
+    let modal = s.overlay.is_open()
+        || s.host_editor.is_some()
+        || s.host_key_prompt.is_some()
+        || s.password_prompt.is_some()
+        || s.library.snippets.prompt.is_some();
     if !s.soft_keyboard || modal || tx.text_focused() {
         return false;
     }
     match s.active_session {
-        Some(id) => handle_key_event(s, id, ev),
+        Some(id) => handle_key_event(s, id, ev, tx),
         None => false,
     }
 }
 
 /// Sends one key event to session `sess_id`; false when the key means nothing to a terminal.
-pub fn handle_key_event(s: &mut State, sess_id: Uuid, ev: &KeyEvent) -> bool {
+pub fn handle_key_event(s: &mut State, sess_id: Uuid, ev: &KeyEvent, tx: &mut Tx) -> bool {
+    let handled = encode_key(s, sess_id, ev);
+    if handled {
+        motion::note_activity(s, sess_id, tx);
+    }
+    handled
+}
+
+fn encode_key(s: &mut State, sess_id: Uuid, ev: &KeyEvent) -> bool {
     let Some(target) = s.sessions.iter_mut().find(|x| x.id == sess_id) else {
         return false;
     };
@@ -85,7 +98,7 @@ fn typed(sess: &mut TerminalSession, bytes: Vec<u8>) -> bool {
 /// and commits. Latin text goes into the shell as it is composed, so the shell echoes it and
 /// key-bar keys keep their order; other scripts show as an underlined preedit at the cursor
 /// until they are committed.
-pub fn on_ime(s: &mut State, ime: &Ime, _tx: &mut Tx) -> bool {
+pub fn on_ime(s: &mut State, ime: &Ime, tx: &mut Tx) -> bool {
     match ime {
         Ime::Disabled => {
             if let Some(sess) = s.active_session_mut() {
@@ -95,15 +108,29 @@ pub fn on_ime(s: &mut State, ime: &Ime, _tx: &mut Tx) -> bool {
             s.set_soft_keyboard(false);
             true
         }
-        Ime::Preedit(text, ..) => s.active_session_mut().is_some_and(|sess| {
-            preedit(sess, text);
-            true
-        }),
-        Ime::Commit(text) => s.active_session_mut().is_some_and(|sess| {
-            commit(sess, text);
-            true
-        }),
+        Ime::Preedit(text, ..) => {
+            let handled = s.active_session_mut().is_some_and(|sess| {
+                preedit(sess, text);
+                true
+            });
+            note_active(s, handled, tx);
+            handled
+        }
+        Ime::Commit(text) => {
+            let handled = s.active_session_mut().is_some_and(|sess| {
+                commit(sess, text);
+                true
+            });
+            note_active(s, handled, tx);
+            handled
+        }
         Ime::Enabled | Ime::Select(_) => false,
+    }
+}
+
+fn note_active(s: &mut State, handled: bool, tx: &mut Tx) {
+    if handled && let Some(id) = s.active_session {
+        motion::note_activity(s, id, tx);
     }
 }
 

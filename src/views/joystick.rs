@@ -8,7 +8,7 @@ use openterm_core::BarKey;
 use uuid::Uuid;
 
 use crate::state::{State, TerminalSession};
-use crate::theme::{hexa, Palette};
+use crate::theme::Ui;
 
 /// Fraction of the stick's radius the thumb must leave before an arrow fires.
 const DEAD_ZONE: f32 = 0.28;
@@ -16,6 +16,8 @@ const DEAD_ZONE: f32 = 0.28;
 const SLOW_REPEAT: f64 = 0.38;
 /// Seconds between arrows at full deflection.
 const FAST_REPEAT: f64 = 0.035;
+/// No repeat setting makes arrows come faster than this, in seconds.
+const MIN_REPEAT: f64 = 0.02;
 /// A touch that moves less than this many points and ends within [`TAP_MAX_SECS`] is a tap.
 const TAP_TRAVEL: f32 = 10.0;
 const TAP_MAX_SECS: f64 = 0.6;
@@ -89,12 +91,14 @@ pub struct Push {
     pub arrow: Arrow,
     pub strength: f32,
     pub last_fire: f64,
+    /// Multiplier on the interval between repeats: below 1 is faster, above 1 slower.
+    pub pace: f64,
 }
 
 impl Push {
     /// When the next repeat is due, in seconds on the window clock.
     pub fn due(&self) -> f64 {
-        self.last_fire + repeat_interval(self.strength)
+        self.last_fire + (repeat_interval(self.strength) * self.pace).max(MIN_REPEAT)
     }
 }
 
@@ -151,18 +155,24 @@ fn thumb_offset(offset: (f32, f32), radius: f32) -> (f32, f32) {
     }
 }
 
-fn engage(prev: Option<Push>, offset: (f32, f32), radius: f32, now: f64) -> (Option<Push>, Effects<StickEffect>) {
+fn engage(
+    prev: Option<Push>,
+    offset: (f32, f32),
+    radius: f32,
+    now: f64,
+    pace: f64,
+) -> (Option<Push>, Effects<StickEffect>) {
     let Some((arrow, strength)) = read_stick(prev.map(|p| p.arrow), offset.0, offset.1, radius)
     else {
         return (None, Effects::none());
     };
     match prev {
         Some(p) if p.arrow == arrow => {
-            let push = Push { strength, ..p };
+            let push = Push { strength, pace, ..p };
             (Some(push), Effects::one(StickEffect::WakeAt(push.due())))
         }
         _ => {
-            let push = Push { arrow, strength, last_fire: now };
+            let push = Push { arrow, strength, last_fire: now, pace };
             let mut fx = Effects::two(StickEffect::Send(arrow), StickEffect::Haptic);
             fx.push(StickEffect::WakeAt(push.due()));
             (Some(push), fx)
@@ -171,11 +181,12 @@ fn engage(prev: Option<Push>, offset: (f32, f32), radius: f32, now: f64) -> (Opt
 }
 
 /// The joystick transition: fires an arrow at once when the thumb leaves the dead zone or
-/// changes direction, repeats it while held, and turns a short stationary touch into a tap.
-pub fn step(seq: &mut Seq, state: &mut StickState, event: StickEvent) -> Effects<StickEffect> {
+/// changes direction, repeats it while held (`pace` stretches or shrinks the interval), and
+/// turns a short stationary touch into a tap.
+pub fn step(seq: &mut Seq, state: &mut StickState, pace: f64, event: StickEvent) -> Effects<StickEffect> {
     match (*state, event) {
         (_, StickEvent::Down { offset, radius, now }) => {
-            let (push, fx) = engage(None, offset, radius, now);
+            let (push, fx) = engage(None, offset, radius, now, pace);
             *state = StickState::Held {
                 attempt: seq.next(),
                 down_at: now,
@@ -189,7 +200,7 @@ pub fn step(seq: &mut Seq, state: &mut StickState, event: StickEvent) -> Effects
             StickState::Held { attempt, down_at, travelled, push, .. },
             StickEvent::Move { offset, radius, travel, now },
         ) => {
-            let (push, fx) = engage(push, offset, radius, now);
+            let (push, fx) = engage(push, offset, radius, now, pace);
             *state = StickState::Held {
                 attempt,
                 down_at,
@@ -230,20 +241,28 @@ pub fn step(seq: &mut Seq, state: &mut StickState, event: StickEvent) -> Effects
     }
 }
 
-/// A session's joystick: its transition state, the issuer of timer attempts and the size of the
-/// terminal area it floats in.
-#[derive(Clone, Copy, Debug, Default)]
+/// A session's joystick: its transition state, the issuer of timer attempts, the repeat pace and
+/// the size of the terminal area it floats in.
+#[derive(Clone, Copy, Debug)]
 pub struct Stick {
     pub state: StickState,
     seq: Seq,
     /// Width and height of the terminal area in points, as last laid out.
     pub area: [f32; 2],
+    /// Interval multiplier for repeats, set from the repeat speed setting.
+    pub pace: f64,
+}
+
+impl Default for Stick {
+    fn default() -> Self {
+        Self { state: StickState::Idle, seq: Seq::default(), area: [0.0; 2], pace: 1.0 }
+    }
 }
 
 impl Stick {
     /// Runs one transition and returns what to carry out.
     pub fn step(&mut self, event: StickEvent) -> Effects<StickEffect> {
-        step(&mut self.seq, &mut self.state, event)
+        step(&mut self.seq, &mut self.state, self.pace, event)
     }
 
     /// When the repeat timer next comes due, if an arrow is being repeated.
@@ -298,10 +317,17 @@ fn run_effects(st: &mut State, sid: Uuid, effects: Effects<StickEffect>, tx: &mu
     }
 }
 
+/// Interval multiplier for repeat speed `level` (1 slowest .. 4 fastest); 2 is the base pace.
+fn pace_for(level: u8) -> f64 {
+    2.0 / f64::from(level.clamp(1, 4))
+}
+
 fn step_session(st: &mut State, sid: Uuid, event: StickEvent, tx: &mut Tx) {
+    let pace = pace_for(st.vault.settings.arrow_gesture_speed);
     let Some(sess) = st.sessions.iter_mut().find(|t| t.id == sid) else {
         return;
     };
+    sess.stick.pace = pace;
     let effects = sess.stick.step(event);
     run_effects(st, sid, effects, tx);
 }
@@ -380,7 +406,7 @@ fn dot(color: hobel::Color) -> El {
 }
 
 /// The joystick to float over the terminal area of `sess`, when it is enabled and fits.
-pub fn overlay(st: &State, sess: &TerminalSession, p: &Palette) -> Option<El> {
+pub fn overlay(st: &State, sess: &TerminalSession, ui: &Ui) -> Option<El> {
     let kb = &st.vault.settings.keyboard;
     if !kb.joystick_enabled {
         return None;
@@ -404,7 +430,7 @@ pub fn overlay(st: &State, sess: &TerminalSession, p: &Palette) -> Option<El> {
     };
     let moving = matches!(sess.stick.state, StickState::Moving { .. });
 
-    let rim = if held || moving { p.term_accent } else { hexa(0xFFFFFF, 0x4D) };
+    let rim = if held || moving { ui.accent } else { ui.border };
     let mut stick = el()
         .key(format!("joystick-stick/{sid}"))
         .w(diameter)
@@ -414,7 +440,7 @@ pub fn overlay(st: &State, sess: &TerminalSession, p: &Palette) -> Option<El> {
                 .w(diameter)
                 .h(diameter)
                 .radius(radius)
-                .fill(hexa(0x0B1020, 0x99))
+                .fill(ui.surface.alpha(0.86))
                 .border(2.0, rim),
         );
 
@@ -422,7 +448,7 @@ pub fn overlay(st: &State, sess: &TerminalSession, p: &Palette) -> Option<El> {
         let active = push == Some(arrow);
         icon(glyph, 18.0)
             .absolute(x, y)
-            .color(if active { p.term_accent } else { hexa(0xFFFFFF, 0xB3) })
+            .color(if active { ui.accent } else { ui.text_muted })
     };
     let edge = 7.0;
     stick = stick
@@ -438,8 +464,8 @@ pub fn overlay(st: &State, sess: &TerminalSession, p: &Palette) -> Option<El> {
             .w(thumb_d)
             .h(thumb_d)
             .radius(thumb_d / 2.0)
-            .fill(if held { p.term_accent.alpha(0.9) } else { hexa(0xFFFFFF, 0x38) })
-            .border(1.5, hexa(0xFFFFFF, 0x66)),
+            .fill(if held { ui.accent_fill } else { ui.surface_elevated })
+            .border(1.5, if held { ui.accent } else { ui.border }),
     );
 
     let strip_h = diameter / STRIPS as f32;
@@ -470,8 +496,8 @@ pub fn overlay(st: &State, sess: &TerminalSession, p: &Palette) -> Option<El> {
             .radius(HANDLE_H / 2.0)
             .gap(4.0)
             .center()
-            .fill(hexa(0x0B1020, 0xB3))
-            .border(1.5, if moving { p.term_accent } else { hexa(0xFFFFFF, 0x4D) })
+            .fill(ui.surface.alpha(0.9))
+            .border(1.5, if moving { ui.accent } else { ui.border })
             .hit_outset_sides(8.0, 12.0, 8.0, 12.0)
             .label("Move joystick")
             .drag_threshold(0.0)
@@ -479,9 +505,9 @@ pub fn overlay(st: &State, sess: &TerminalSession, p: &Palette) -> Option<El> {
             .on_drag(move |st: &mut State, d: &mut Drag, tx: &mut Tx| {
                 grip_drag(st, sid, diameter, d, tx);
             })
-            .child(dot(hexa(0xFFFFFF, 0xB3)))
-            .child(dot(hexa(0xFFFFFF, 0xB3)))
-            .child(dot(hexa(0xFFFFFF, 0xB3))),
+            .child(dot(ui.text_subtle))
+            .child(dot(ui.text_subtle))
+            .child(dot(ui.text_subtle)),
     );
 
     Some(

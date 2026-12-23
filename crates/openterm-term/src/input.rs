@@ -189,12 +189,15 @@ fn ctrl_byte(ch: char) -> Option<u8> {
     }
 }
 
-/// Encodes clipboard paste safely, neutralizing embedded bracketed-paste terminators.
+/// Encodes clipboard paste safely: the bracketed-paste markers inside the text are removed in
+/// both modes, and a bracketed paste also loses every escape character, so the text cannot end
+/// the paste early and run what follows as typed commands.
 pub fn encode_paste(text: &str, bracketed: bool) -> Vec<u8> {
+    let cleaned = text.replace("\x1b[200~", "").replace("\x1b[201~", "");
     if !bracketed {
-        return text.as_bytes().to_vec();
+        return cleaned.into_bytes();
     }
-    let sanitized = text.replace("\x1b[201~", "").replace('\x1b', "");
+    let sanitized = cleaned.replace('\x1b', "");
     let mut out = Vec::with_capacity(sanitized.len() + 12);
     out.extend_from_slice(b"\x1b[200~");
     out.extend_from_slice(sanitized.as_bytes());

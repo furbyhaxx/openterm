@@ -18,9 +18,12 @@ pub mod sftp;
 pub mod shell;
 pub mod snippets;
 pub mod sync;
+pub mod terminal_header;
 pub mod terminal_screen;
+pub mod terminal_tools;
 pub mod ui;
 pub mod vault;
+pub mod zellij_panel;
 pub mod zellij_ui;
 
 pub use shell::view;
