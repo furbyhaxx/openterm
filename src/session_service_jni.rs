@@ -44,8 +44,9 @@ pub(crate) fn sync(summary: &ServiceSummary) {
         return;
     }
     let mut details = Vec::new();
-    if !summary.sessions.is_empty() {
-        details.push(summary.sessions.join(", "));
+    let hosts: Vec<_> = summary.sessions.iter().chain(&summary.connecting).map(String::as_str).collect();
+    if !hosts.is_empty() {
+        details.push(hosts.join(", "));
     }
     if summary.forwards > 0 {
         details.push(count(summary.forwards, "forward"));
@@ -55,6 +56,8 @@ pub(crate) fn sync(summary: &ServiceSummary) {
     }
     let title = if !summary.sessions.is_empty() {
         format!("{} connected", count(summary.sessions.len(), "session"))
+    } else if !summary.connecting.is_empty() {
+        "Connecting".into()
     } else if !details.is_empty() {
         "OpenTerm active".into()
     } else {

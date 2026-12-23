@@ -1,13 +1,16 @@
 //! Android foreground work is owned by the transports, not by the render loop.
 use openterm_ssh::{ForwardHandle, SshEvent};
 use std::sync::Arc;
-use tokio::sync::mpsc;
+use std::time::Duration;
+use tokio::sync::{mpsc, oneshot};
 
 /// Active work displayed in the ongoing Android notification.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct ServiceSummary {
-    /// SSH host names, one per transport.
+    /// SSH host names, one per open connection.
     pub sessions: Vec<String>,
+    /// SSH host names being connected, or waiting for their next try.
+    pub connecting: Vec<String>,
     /// Port forwards.
     pub forwards: usize,
     /// File transfers.
@@ -56,7 +59,7 @@ pub(crate) async fn during_transfer<T>(
     }
     #[cfg(any(test, target_os = "android"))]
     {
-        let (cancel, cancelled) = tokio::sync::oneshot::channel();
+        let (cancel, cancelled) = oneshot::channel();
         let _entry = transfer(move || {
             let _ = cancel.send(());
         });
@@ -99,7 +102,42 @@ impl std::ops::Deref for ManagedForward {
     }
 }
 
+/// Waits before the next try of a dropped connection and keeps the app alive meanwhile.
+/// False when `keep` was dropped or everything was disconnected.
+pub(crate) async fn wait_for_retry(host: String, delay: Duration, keep: oneshot::Receiver<()>) -> bool {
+    #[cfg(not(any(test, target_os = "android")))]
+    {
+        drop(host);
+        tokio::select! {
+            _ = keep => false,
+            () = tokio::time::sleep(delay) => true,
+        }
+    }
+    #[cfg(any(test, target_os = "android"))]
+    {
+        let (cancel, cancelled) = oneshot::channel();
+        let _entry = registry::register(registry::Work::connecting(None, host), move || {
+            let _ = cancel.send(());
+        });
+        tokio::select! {
+            biased;
+            _ = cancelled => false,
+            _ = keep => false,
+            () = tokio::time::sleep(delay) => true,
+        }
+    }
+}
+
+/// Shows a session as connected in the notification.
+pub(crate) fn session_connected(session: uuid::Uuid) {
+    #[cfg(any(test, target_os = "android"))]
+    registry::session_connected(session);
+    #[cfg(not(any(test, target_os = "android")))]
+    let _ = session;
+}
+
 pub(crate) async fn run_session(
+    session: uuid::Uuid,
     host: String,
     close: mpsc::WeakSender<openterm_ssh::SshCommand>,
     events: mpsc::Sender<SshEvent>,
@@ -107,13 +145,13 @@ pub(crate) async fn run_session(
 ) {
     #[cfg(not(any(test, target_os = "android")))]
     {
-        drop((host, close, events));
+        drop((session, host, close, events));
         transport.await;
     }
     #[cfg(any(test, target_os = "android"))]
     {
-        let (cancel, cancelled) = tokio::sync::oneshot::channel();
-        let _entry = registry::register(registry::Work::Session(host), move || {
+        let (cancel, cancelled) = oneshot::channel();
+        let _entry = registry::register(registry::Work::connecting(Some(session), host), move || {
             let _ = cancel.send(());
         });
         tokio::pin!(transport);
@@ -123,7 +161,7 @@ pub(crate) async fn run_session(
                 // Let the transport close its child channels; authentication prompts cannot consume Close.
                 if let Some(commands) = close.upgrade() {
                     let _ = commands.try_send(openterm_ssh::SshCommand::Close);
-                    if tokio::time::timeout(std::time::Duration::from_secs(1), &mut transport).await.is_ok() {
+                    if tokio::time::timeout(Duration::from_secs(1), &mut transport).await.is_ok() {
                         return;
                     }
                 }
@@ -141,10 +179,20 @@ pub(crate) mod registry {
     use std::sync::{Arc, Mutex};
 
     pub(super) enum Work {
-        Session(String),
+        Session {
+            id: Option<uuid::Uuid>,
+            host: String,
+            connected: bool,
+        },
         #[cfg(target_os = "android")]
         Forward,
         Transfer,
+    }
+
+    impl Work {
+        pub(super) fn connecting(id: Option<uuid::Uuid>, host: String) -> Self {
+            Self::Session { id, host, connected: false }
+        }
     }
 
     struct Active {
@@ -172,13 +220,26 @@ pub(crate) mod registry {
         let mut summary = ServiceSummary::default();
         for entry in active.values() {
             match &entry.work {
-                Work::Session(name) => summary.sessions.push(name.clone()),
+                Work::Session { host, connected: true, .. } => summary.sessions.push(host.clone()),
+                Work::Session { host, .. } => summary.connecting.push(host.clone()),
                 #[cfg(target_os = "android")]
                 Work::Forward => summary.forwards += 1,
                 Work::Transfer => summary.transfers += 1,
             }
         }
         super::sync(&summary);
+    }
+
+    pub(super) fn session_connected(session: uuid::Uuid) {
+        let mut active = ACTIVE.lock().unwrap_or_else(|e| e.into_inner());
+        for entry in active.values_mut() {
+            if let Work::Session { id, connected, .. } = &mut entry.work
+                && *id == Some(session)
+            {
+                *connected = true;
+            }
+        }
+        publish(&active);
     }
 
     pub(super) fn register(work: Work, cancel: impl FnOnce() + Send + 'static) -> Entry {
@@ -221,10 +282,11 @@ pub(crate) mod registry {
 #[tokio::test]
 async fn notification_cancels_without_a_ui_frame_and_prevents_reconnect() {
     let (tx, mut rx) = mpsc::channel(1);
-    let (ready, started) = tokio::sync::oneshot::channel();
+    let (ready, started) = oneshot::channel();
     let (commands, mut input) = mpsc::channel(1);
     let closed = tx.clone();
     let task = tokio::spawn(run_session(
+        uuid::Uuid::new_v4(),
         "host".into(),
         commands.downgrade(),
         tx,
@@ -241,13 +303,20 @@ async fn notification_cancels_without_a_ui_frame_and_prevents_reconnect() {
         },
     ));
     started.await.unwrap();
-    let (sending, uploading) = tokio::sync::oneshot::channel();
+    let (sending, uploading) = oneshot::channel();
     let upload = tokio::spawn(during_transfer::<()>(async move {
         sending.send(()).unwrap();
         std::future::pending().await
     }));
     uploading.await.unwrap();
+    let (_keep, kept) = oneshot::channel();
+    let retry = tokio::spawn(wait_for_retry("host".into(), Duration::from_secs(600), kept));
+    let (closed_terminal, kept) = oneshot::channel();
+    let closed_retry = tokio::spawn(wait_for_retry("host".into(), Duration::from_secs(600), kept));
+    drop(closed_terminal);
+    assert!(!closed_retry.await.unwrap());
     registry::disconnect_all();
+    assert!(!retry.await.unwrap());
     std::assert_matches!(upload.await.unwrap(), Err(openterm_ssh::SshError::Closed));
     std::assert_matches!(
         rx.recv().await,

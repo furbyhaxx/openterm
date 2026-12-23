@@ -2,7 +2,7 @@
 //! the background and comes back.
 
 use std::sync::Arc;
-use std::time::{Duration, Instant};
+use std::time::{Duration, SystemTime};
 
 use hobel::biometrics::{BiometricAvailability, BiometricPromptSpec, BiometricResult};
 use hobel::system_ui::system_bars_appearance;
@@ -283,10 +283,10 @@ impl State {
 
     pub fn on_visibility(&mut self, visible: bool, tx: &mut Tx) {
         if !visible {
-            self.hidden_at = Some(Instant::now());
+            self.hidden_at = Some(SystemTime::now());
             return;
         }
-        let away = self.hidden_at.take().map(|t| t.elapsed());
+        let away = self.hidden_at.take().map(time_away);
         self.check_dropped_sessions(tx);
         let limit = Duration::from_secs(u64::from(self.vault.settings.lock_after_secs));
         if self.gate == VaultGate::Open
@@ -323,6 +323,11 @@ impl State {
             }
         }
     }
+}
+
+/// Wall clock, because `Instant` stands still while a phone sleeps. A clock set back counts as long away.
+fn time_away(since: SystemTime) -> Duration {
+    since.elapsed().unwrap_or(Duration::MAX)
 }
 
 #[cfg(test)]

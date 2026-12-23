@@ -105,6 +105,8 @@ pub struct TerminalSession {
     pub auto_reconnect: bool,
     pub user_closed: bool,
     pub reconnect_attempt: u32,
+    /// Held while waiting for the next try; dropping it calls the try off.
+    pub retry: Option<tokio::sync::oneshot::Sender<()>>,
     pub last_spec: Option<openterm_ssh::SshConnectSpec>,
 }
 
@@ -145,6 +147,7 @@ impl TerminalSession {
             auto_reconnect: true,
             user_closed: false,
             reconnect_attempt: 0,
+            retry: None,
             last_spec: None,
         }
     }

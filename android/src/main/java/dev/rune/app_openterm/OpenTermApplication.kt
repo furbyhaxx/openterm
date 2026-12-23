@@ -11,6 +11,8 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.util.Log
+import android.view.View
+import android.view.ViewGroup
 
 class OpenTermApplication : Application(), Application.ActivityLifecycleCallbacks {
     override fun onCreate() {
@@ -23,7 +25,14 @@ class OpenTermApplication : Application(), Application.ActivityLifecycleCallback
     override fun onActivityResumed(activity: Activity) = SessionBridge.resume(activity)
     override fun onActivityPaused(activity: Activity) = SessionBridge.pause(activity)
     override fun onActivityCreated(activity: Activity, state: Bundle?) {}
-    override fun onActivityStarted(activity: Activity) {}
+    // With a hardware keyboard Android tints the focused view, which here is the whole app.
+    override fun onActivityStarted(activity: Activity) = plainFocus(activity.window.decorView)
+
+    private fun plainFocus(view: View) {
+        view.defaultFocusHighlightEnabled = false
+        if (view is ViewGroup) for (i in 0 until view.childCount) plainFocus(view.getChildAt(i))
+    }
+
     override fun onActivityStopped(activity: Activity) {}
     override fun onActivitySaveInstanceState(activity: Activity, state: Bundle) {}
     override fun onActivityDestroyed(activity: Activity) {}
@@ -36,6 +45,9 @@ internal object SessionBridge {
     private var pending: Intent? = null
     private var retry = false
     private var notificationHidden = false
+    private var starting = 0
+    private val stopper = Runnable(::stop)
+    var running: SessionService? = null
 
     @JvmStatic private external fun nativeAttach()
     @JvmStatic external fun nativeDisconnectAll()
@@ -71,24 +83,40 @@ internal object SessionBridge {
 
     @JvmStatic fun sync(title: String, detail: String) {
         main.post {
-            val intent = Intent(app, SessionService::class.java)
+            main.removeCallbacks(stopper)
             if (title.isEmpty()) {
-                pending = null
-                retry = false
-                app.stopService(intent)
+                // A dropped connection is gone for a moment before it waits for its next try.
+                main.postDelayed(stopper, 2000)
             } else {
-                intent.putExtra("title", title).putExtra("detail", detail)
+                val intent = Intent(app, SessionService::class.java).putExtra("title", title).putExtra("detail", detail)
                 pending = intent
-                start(intent)
+                running?.show(title, detail) ?: start(intent)
                 foreground?.let(::requestNotifications)
             }
         }
+    }
+
+    // Android kills the app when a service is stopped before a pending foreground start reached it.
+    fun stop() {
+        main.removeCallbacks(stopper)
+        pending = null
+        retry = false
+        if (starting > 0) return
+        running = null
+        app.stopService(Intent(app, SessionService::class.java))
+    }
+
+    fun started(service: SessionService?) {
+        starting = maxOf(0, starting - 1)
+        running = service
+        if (pending == null) stop()
     }
 
     private fun start(intent: Intent) {
         try {
             notificationHidden = !notificationsAllowed()
             app.startForegroundService(intent)
+            starting++
             retry = false
         } catch (error: IllegalStateException) {
             startDenied(error)

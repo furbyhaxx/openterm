@@ -28,19 +28,9 @@ class SessionService : Service() {
             stopSelf(startId)
             return START_NOT_STICKY
         }
-        val manager = getSystemService(NotificationManager::class.java)
-        manager.createNotificationChannel(NotificationChannel(CHANNEL, "SSH connections", NotificationManager.IMPORTANCE_LOW))
-        val open = Intent(this, HobelActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
-        val close = Intent(this, SessionService::class.java).setAction(DISCONNECT)
-        val notification = Notification.Builder(this, CHANNEL)
-            .setSmallIcon(resources.getIdentifier("ic_stat_openterm", "drawable", packageName))
-            .setContentTitle(title)
-            .setContentText(intent.getStringExtra("detail"))
-            .setContentIntent(PendingIntent.getActivity(this, 0, open, PendingIntent.FLAG_IMMUTABLE))
-            .setOngoing(true).setOnlyAlertOnce(true).setShowWhen(false)
-            .setCategory(Notification.CATEGORY_SERVICE).setVisibility(Notification.VISIBILITY_PRIVATE)
-            .addAction(Notification.Action.Builder(null, "Disconnect all", PendingIntent.getService(this, 1, close, PendingIntent.FLAG_IMMUTABLE)).build())
-            .build()
+        getSystemService(NotificationManager::class.java)
+            .createNotificationChannel(NotificationChannel(CHANNEL, "SSH connections", NotificationManager.IMPORTANCE_LOW))
+        val notification = notification(title, intent.getStringExtra("detail"))
         try {
             if (Build.VERSION.SDK_INT >= 34) {
                 startForeground(ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
@@ -49,6 +39,7 @@ class SessionService : Service() {
             }
         } catch (error: IllegalStateException) {
             SessionBridge.startDenied(error)
+            SessionBridge.started(null)
             stopSelf(startId)
             return START_NOT_STICKY
         }
@@ -57,19 +48,37 @@ class SessionService : Service() {
             @Suppress("DEPRECATION")
             wifi = applicationContext.getSystemService(WifiManager::class.java)?.createWifiLock(WifiManager.WIFI_MODE_FULL_HIGH_PERF, "OpenTerm:SSH")?.apply { acquire() }
         }
+        SessionBridge.started(this)
         return START_NOT_STICKY
+    }
+
+    fun show(title: String, detail: String) =
+        getSystemService(NotificationManager::class.java).notify(ID, notification(title, detail))
+
+    private fun notification(title: String, detail: String?): Notification {
+        val open = Intent(this, HobelActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+        val close = Intent(this, SessionService::class.java).setAction(DISCONNECT)
+        return Notification.Builder(this, CHANNEL)
+            .setSmallIcon(resources.getIdentifier("ic_stat_openterm", "drawable", packageName))
+            .setContentTitle(title)
+            .setContentText(detail)
+            .setContentIntent(PendingIntent.getActivity(this, 0, open, PendingIntent.FLAG_IMMUTABLE))
+            .setOngoing(true).setOnlyAlertOnce(true).setShowWhen(false)
+            .setCategory(Notification.CATEGORY_SERVICE).setVisibility(Notification.VISIBILITY_PRIVATE)
+            .addAction(Notification.Action.Builder(null, "Disconnect all", PendingIntent.getService(this, 1, close, PendingIntent.FLAG_IMMUTABLE)).build())
+            .build()
     }
 
     private fun disconnect() {
         SessionBridge.nativeDisconnectAll()
-        stopForeground(STOP_FOREGROUND_REMOVE)
-        stopSelf()
+        SessionBridge.stop()
     }
 
     override fun onTimeout(startId: Int) = disconnect()
     override fun onTimeout(startId: Int, fgsType: Int) = disconnect()
 
     override fun onDestroy() {
+        if (SessionBridge.running === this) SessionBridge.running = null
         wifi?.release()
         wake?.release()
         super.onDestroy()

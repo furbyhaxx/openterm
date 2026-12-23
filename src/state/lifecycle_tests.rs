@@ -1,9 +1,11 @@
+use std::time::{Duration, SystemTime};
+
 use hobel::biometrics::BiometricResult;
 use hobel::Tx;
 use openterm_core::Host;
 use uuid::Uuid;
 
-use super::VaultGate;
+use super::{VaultGate, time_away};
 use crate::state::State;
 
 fn locked() -> State {
@@ -63,4 +65,10 @@ fn opening_a_terminal_takes_the_offer_of_last_time_away() {
     assert!(offered(&s));
     s.connect_host(id, &mut tx);
     assert!(!offered(&s));
+}
+
+#[test]
+fn setting_the_clock_back_does_not_get_around_the_lock() {
+    let left = SystemTime::now() + Duration::from_secs(3600);
+    assert!(time_away(left) >= Duration::from_secs(900));
 }

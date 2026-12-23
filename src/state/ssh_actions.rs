@@ -267,6 +267,7 @@ impl State {
             spec.cols = u32::from(sess.term.cols());
             spec.rows = u32::from(sess.term.rows());
             spec.known_hosts = self.vault.known_hosts.clone();
+            sess.retry = None;
             sess.zellij_link.reset_transport();
             if spec.startup_command.is_none()
                 && let Some(active) = &sess.zellij.active_session
@@ -291,6 +292,7 @@ impl State {
 
             rt.spawn(async move {
                 crate::session_service::run_session(
+                    session_id,
                     spec.host.clone(), close, ev_tx.clone(), connect_and_run_pty(spec, cmd_rx, ev_tx),
                 ).await;
             });
@@ -368,8 +370,15 @@ impl State {
             return;
         };
         let delay = reconnect_backoff_secs(attempt);
+        let (retry, keep) = tokio::sync::oneshot::channel();
+        if let Some(sess) = self.sessions.iter_mut().find(|s| s.id == session_id) {
+            sess.retry = Some(retry);
+        }
+        let host = spec.host.clone();
         rt.spawn(async move {
-            tokio::time::sleep(Duration::from_secs(delay)).await;
+            if !crate::session_service::wait_for_retry(host, Duration::from_secs(delay), keep).await {
+                return;
+            }
             handle.update_if(move |state, _| {
                 let should_go = state.sessions.iter().any(|s| {
                     s.id == session_id
@@ -399,6 +408,7 @@ impl State {
             SshEvent::Connected { server_addr } => {
                 let was_reconnect = sess.reconnect_attempt > 0;
                 sess.status = ConnectionStatus::Connected;
+                crate::session_service::session_connected(session_id);
                 sess.status_text = format!("Connected to {server_addr}");
                 sess.reconnect_attempt = 0;
                 if was_reconnect {

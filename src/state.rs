@@ -65,7 +65,7 @@ pub struct State {
     /// The notice that offers to open the terminals of last time.
     pub(crate) reopen_offer: Option<u64>,
     /// When the app was last hidden, for the app lock.
-    pub(crate) hidden_at: Option<std::time::Instant>,
+    pub(crate) hidden_at: Option<std::time::SystemTime>,
     pub local: LocalState,
     pub notices: Notices,
     pub overlay: Overlay,
