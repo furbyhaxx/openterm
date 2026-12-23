@@ -38,7 +38,11 @@ pub struct SshConnectSpec {
     pub auth: Vec<SshAuthMethod>,
     pub known_hosts: Vec<KnownHostEntry>,
     pub keepalive_secs: u16,
+    /// Lets the server use the agent behind `$SSH_AUTH_SOCK` on this device. Only an interactive
+    /// terminal asks for it.
     pub forward_agent: bool,
+    /// `host:port` of a SOCKS5 proxy the TCP connection goes through.
+    pub socks5_proxy: Option<String>,
     pub env_vars: Vec<(String, String)>,
     pub cols: u32,
     pub rows: u32,
@@ -59,6 +63,7 @@ impl Default for SshConnectSpec {
             known_hosts: Vec::new(),
             keepalive_secs: 15,
             forward_agent: false,
+            socks5_proxy: None,
             env_vars: Vec::new(),
             cols: 80,
             rows: 24,
@@ -69,6 +74,24 @@ impl Default for SshConnectSpec {
             auto_trust_unknown: false,
         }
     }
+}
+
+/// The TCP connection to the server: direct, or through the SOCKS5 proxy of the spec.
+async fn connect_tcp(spec: &SshConnectSpec) -> Result<tokio::net::TcpStream, SshError> {
+    let Some(raw) = spec.socks5_proxy.as_deref().map(str::trim).filter(|p| !p.is_empty()) else {
+        return tokio::net::TcpStream::connect((spec.host.as_str(), spec.port))
+            .await
+            .map_err(|e| SshError::Ssh(e.to_string()));
+    };
+    let (proxy_host, proxy_port) = crate::socks5::parse_proxy_address(raw)
+        .ok_or_else(|| SshError::Ssh(format!("SOCKS5 proxy {raw:?} is not host:port")))?;
+    let mut socket = tokio::net::TcpStream::connect((proxy_host.as_str(), proxy_port))
+        .await
+        .map_err(|e| SshError::Ssh(format!("SOCKS5 proxy {proxy_host}:{proxy_port}: {e}")))?;
+    crate::socks5::connect(&mut socket, &spec.host, spec.port)
+        .await
+        .map_err(|e| SshError::Ssh(format!("SOCKS5 proxy {proxy_host}:{proxy_port}: {e}")))?;
+    Ok(socket)
 }
 
 /// Instructions for a running PTY session.
@@ -169,6 +192,7 @@ pub(crate) async fn open_session(
         banner_tx: event_tx.map(|_| banner_tx),
         auto_trust_unknown: spec.auto_trust_unknown,
         remote,
+        forward_agent: spec.forward_agent,
     };
 
     let mut session = if let Some(jump) = &spec.jump_host {
@@ -182,12 +206,10 @@ pub(crate) async fn open_session(
             .await
             .map_err(|e| SshError::Ssh(e.to_string()))?
     } else {
-        let addr = format!("{}:{}", spec.host, spec.port);
         let timed_out = || SshError::Ssh(format!("connection timed out to {}:{}", spec.host, spec.port));
-        let socket = tokio::time::timeout(TCP_CONNECT_TIMEOUT, tokio::net::TcpStream::connect(&addr))
+        let socket = tokio::time::timeout(TCP_CONNECT_TIMEOUT, connect_tcp(spec))
             .await
-            .map_err(|_| timed_out())?
-            .map_err(|e| SshError::Ssh(e.to_string()))?;
+            .map_err(|_| timed_out())??;
         let _ = socket.set_nodelay(true);
         tokio::time::timeout(HANDSHAKE_TIMEOUT, client::connect_stream(config, socket, handler))
             .await
@@ -400,6 +422,9 @@ pub async fn connect_and_run_pty(
     let _ = channel
         .request_pty(true, "xterm-256color", spec.cols, spec.rows, 0, 0, &[])
         .await;
+    if spec.forward_agent {
+        let _ = channel.agent_forward(false).await;
+    }
     let _ = channel.set_env(true, "COLORTERM", "truecolor").await;
     let _ = channel.set_env(true, "TERM_PROGRAM", "openterm").await;
     for (k, v) in &spec.env_vars {

@@ -1,6 +1,8 @@
 pub mod backup_actions;
 pub mod demo;
 pub mod host_actions;
+pub mod hosts_demo;
+pub mod hosts_ui;
 pub mod import_wizard;
 pub mod incoming;
 pub mod library_actions;
@@ -47,6 +49,7 @@ use lifecycle::PendingOpen;
 use library_ui::LibraryUi;
 use notify::Notices;
 use overlays::Overlay;
+use hosts_ui::HostsUi;
 use pages::Page;
 pub use types::*;
 
@@ -69,10 +72,7 @@ pub struct State {
     pub pages: Vec<Page>,
     pub main_tab: MainTab,
     pub vault_section: VaultSection,
-    pub search_query: String,
-    pub quick_connect_input: String,
-    pub selected_group_id: Option<Uuid>,
-    pub selected_tag: Option<String>,
+    pub hosts_ui: HostsUi,
     pub sessions: Vec<TerminalSession>,
     pub active_session: Option<Uuid>,
     pub sftp_tabs: Vec<SftpTab>,
@@ -80,7 +80,6 @@ pub struct State {
     pub files: Files,
     pub transfers: Vec<TransferProgress>,
     pub active_forwards: Vec<ActiveForward>,
-    pub host_editor: Option<HostEditorDraft>,
     pub host_key_prompt: Option<PendingHostKeyPrompt>,
     /// Questions that wait for the prompt on screen.
     pub questions: std::collections::VecDeque<questions::Question>,
@@ -91,9 +90,6 @@ pub struct State {
     pub session_passwords: HashMap<Uuid, String>,
     pub library: LibraryUi,
     pub settings_ui: settings_ui::SettingsUi,
-    pub lan_prefix: String,
-    pub lan_scanning: bool,
-    pub lan_results: Vec<String>,
     pub toast: Option<String>,
     pub updater: UpdaterState,
     pub demo_scene: bool,
@@ -126,10 +122,7 @@ impl Default for State {
             pages: Vec::new(),
             main_tab: MainTab::Vault,
             vault_section: VaultSection::Hosts,
-            search_query: String::new(),
-            quick_connect_input: String::new(),
-            selected_group_id: None,
-            selected_tag: None,
+            hosts_ui: HostsUi::default(),
             sessions: Vec::new(),
             active_session: None,
             sftp_tabs: Vec::new(),
@@ -137,7 +130,6 @@ impl Default for State {
             files: Files::default(),
             transfers: Vec::new(),
             active_forwards: Vec::new(),
-            host_editor: None,
             host_key_prompt: None,
             questions: std::collections::VecDeque::new(),
             password_prompt: None,
@@ -145,19 +137,13 @@ impl Default for State {
             session_passwords: HashMap::new(),
             library: LibraryUi::default(),
             settings_ui: settings_ui::SettingsUi::default(),
-            lan_prefix: "10.0.55".into(),
-            lan_scanning: false,
-            lan_results: Vec::new(),
             toast: None,
             updater: UpdaterState::new(auto_update),
             demo_scene: false,
             soft_keyboard: false,
             import_wizard: ImportWizard::default(),
             soft_keyboard_seen: false,
-            edits: FormEdits {
-                lan_prefix: hobel::TextEdit::new("10.0.55"),
-                ..FormEdits::default()
-            },
+            edits: FormEdits::default(),
         }
     }
 }

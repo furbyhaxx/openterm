@@ -9,7 +9,6 @@ use openterm_core::parse_quick_connect;
 use uuid::Uuid;
 
 use super::overlays::{Confirm, Overlay, PickItem, Picker};
-use super::pages::Page;
 use super::{ConnectionStatus, MainTab, State, VaultGate, VaultSection};
 use crate::terminal_view::{MAX_FONT_SIZE, MIN_FONT_SIZE};
 
@@ -259,10 +258,6 @@ impl State {
             }
             _ => {}
         }
-    }
-
-    pub fn new_host(&mut self) {
-        self.open_page(Page::HostEditor);
     }
 }
 

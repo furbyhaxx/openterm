@@ -95,14 +95,11 @@ fn cancel_or_empty_answer_tells_the_connection_to_stop() {
 fn quick_connect_to_a_known_target_reuses_its_host() {
     let mut state = State::default();
     for raw in ["alice@box", "alice@box", "ssh alice@box -p 22"] {
-        state.quick_connect_input = raw.into();
-        state.quick_connect(&mut Tx::default());
+        state.connect_address(raw, &mut Tx::default());
     }
     assert_eq!(state.vault.hosts.len(), 1, "the same target must not pile up host cards");
 
-    state.quick_connect_input = "bob@box".into();
-    state.quick_connect(&mut Tx::default());
-    state.quick_connect_input = "alice@box -p 2222".into();
-    state.quick_connect(&mut Tx::default());
+    state.connect_address("bob@box", &mut Tx::default());
+    state.connect_address("alice@box -p 2222", &mut Tx::default());
     assert_eq!(state.vault.hosts.len(), 3, "another user or port is another host");
 }

@@ -9,15 +9,11 @@ mod update;
 use hobel::{el, El};
 
 use crate::state::State;
-use crate::theme::{hexa, Palette, Ui};
+use crate::theme::{hexa, Ui};
 
 pub use update::update_banner;
 
 pub fn active_modal(s: &State, ui: &Ui) -> Option<El> {
-    let p: &Palette = ui;
-    if let Some(draft) = &s.host_editor {
-        return Some(super::host_editor::host_editor_modal(s, draft, p));
-    }
     if let Some(hk) = &s.host_key_prompt {
         return Some(host_key::host_key_modal(hk, ui));
     }

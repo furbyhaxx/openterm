@@ -14,6 +14,9 @@ mod keys;
 mod sftp_live;
 
 #[cfg(test)]
+mod proxy_live;
+
+#[cfg(test)]
 mod sshd;
 mod sync_live;
 
