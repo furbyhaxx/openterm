@@ -1,4 +1,7 @@
 #[cfg(test)]
+mod forward_live;
+
+#[cfg(test)]
 mod zellij_live;
 
 #[cfg(test)]

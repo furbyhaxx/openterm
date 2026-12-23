@@ -38,6 +38,7 @@ pub struct HostKeyChecker {
     >,
     pub banner_tx: Option<mpsc::Sender<String>>,
     pub auto_trust_unknown: bool,
+    pub(crate) remote: Option<crate::forward::RemoteListener>,
 }
 
 impl HostKeyChecker {
@@ -62,8 +63,48 @@ impl HostKeyChecker {
     }
 }
 
+// russh accepts these server-initiated channels by default. OpenTerm requests none of them.
+macro_rules! reject_channel {
+    ($method:ident $(, $field:ty)*) => {
+        async fn $method(
+            &mut self,
+            _: russh::Channel<russh::client::Msg>,
+            $(_: $field,)*
+            reply: russh::client::ChannelOpenHandle,
+            _: &mut russh::client::Session,
+        ) -> Result<(), Self::Error> {
+            reply.reject(russh::ChannelOpenFailure::AdministrativelyProhibited).await;
+            Ok(())
+        }
+    };
+}
+
 impl russh::client::Handler for HostKeyChecker {
     type Error = russh::Error;
+
+    reject_channel!(server_channel_open_session);
+    reject_channel!(server_channel_open_agent_forward);
+    reject_channel!(server_channel_open_x11, &str, u32);
+    reject_channel!(server_channel_open_direct_tcpip, &str, u32, &str, u32);
+    reject_channel!(server_channel_open_direct_streamlocal, &str);
+    reject_channel!(server_channel_open_forwarded_streamlocal, &str);
+
+    async fn server_channel_open_forwarded_tcpip(
+        &mut self,
+        channel: russh::Channel<russh::client::Msg>,
+        connected_address: &str,
+        connected_port: u32,
+        _originator_address: &str,
+        _originator_port: u32,
+        reply: russh::client::ChannelOpenHandle,
+        _session: &mut russh::client::Session,
+    ) -> Result<(), Self::Error> {
+        // Dropping an unmatched or excess request rejects it without blocking the SSH reader.
+        if let Some(listener) = &self.remote {
+            listener.offer(connected_address, connected_port, channel, reply);
+        }
+        Ok(())
+    }
 
     async fn check_server_key(
         &mut self,

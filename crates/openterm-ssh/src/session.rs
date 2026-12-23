@@ -124,6 +124,14 @@ pub async fn open_authenticated_session(
     spec: &SshConnectSpec,
     event_tx: Option<&mpsc::Sender<SshEvent>>,
 ) -> Result<Handle<HostKeyChecker>, SshError> {
+    open_session(spec, event_tx, None).await
+}
+
+pub(crate) async fn open_session(
+    spec: &SshConnectSpec,
+    event_tx: Option<&mpsc::Sender<SshEvent>>,
+    remote: Option<crate::forward::RemoteListener>,
+) -> Result<Handle<HostKeyChecker>, SshError> {
     let mut cfg = Config {
         nodelay: true,
         ..Config::default()
@@ -160,6 +168,7 @@ pub async fn open_authenticated_session(
         prompt_tx: event_tx.map(|_| prompt_tx),
         banner_tx: event_tx.map(|_| banner_tx),
         auto_trust_unknown: spec.auto_trust_unknown,
+        remote,
     };
 
     let mut session = if let Some(jump) = &spec.jump_host {
