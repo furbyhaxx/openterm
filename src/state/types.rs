@@ -2,7 +2,7 @@ use std::collections::HashMap;
 
 use chrono::{DateTime, Utc};
 use hobel::Pixels;
-use openterm_core::{HostOsIcon, KnownHostEntry, PortForwardRule, ZellijPolicy};
+use openterm_core::{KnownHostEntry, PortForwardRule};
 use openterm_ssh::{HostKeyPromptInfo, HostKeyVerdict, PasswordPromptInfo, SshCommand};
 use openterm_term::{KeyModState, OpenTerm};
 use openterm_zellij::ZellijState;
@@ -18,24 +18,11 @@ pub use key_input::*;
 
 #[derive(Clone, Debug, Default)]
 pub struct FormEdits {
-    pub quick_connect: TextEdit,
-    pub lan_prefix: TextEdit,
     pub term_search: TextEdit,
     pub sftp_filter: TextEdit,
     pub sftp_new_dir: TextEdit,
     pub sftp_rename: TextEdit,
     pub sftp_editor: TextEdit,
-    pub he_label: TextEdit,
-    pub he_host: TextEdit,
-    pub he_port: TextEdit,
-    pub he_user: TextEdit,
-    pub he_pass: TextEdit,
-    pub he_key_path: TextEdit,
-    pub he_proxy_jump: TextEdit,
-    pub he_startup: TextEdit,
-    pub he_sftp_path: TextEdit,
-    pub he_tags: TextEdit,
-    pub he_zellij_session: TextEdit,
     pub password_prompt: TextEdit,
 }
 use uuid::Uuid;
@@ -224,56 +211,6 @@ pub struct PendingHostKeyPrompt {
     pub reply: Option<oneshot::Sender<HostKeyVerdict>>,
 }
 
-#[derive(Clone, Debug)]
-pub struct HostEditorDraft {
-    pub existing_id: Option<Uuid>,
-    pub label: String,
-    pub hostname: String,
-    pub port: String,
-    pub username: String,
-    pub password: String,
-    pub identity_file_path: String,
-    pub proxy_jump: String,
-    pub startup_command: String,
-    pub default_sftp_path: String,
-    pub tags: String,
-    pub os_icon: HostOsIcon,
-    pub zellij_mode: ZellijPolicy,
-    pub zellij_session: String,
-    pub forward_agent: bool,
-    pub pinned: bool,
-    pub group_id: Option<Uuid>,
-    pub key_id: Option<Uuid>,
-    pub identity_id: Option<Uuid>,
-    pub theme_id: Option<String>,
-}
-
-impl Default for HostEditorDraft {
-    fn default() -> Self {
-        Self {
-            existing_id: None,
-            label: String::new(),
-            hostname: String::new(),
-            port: "22".into(),
-            username: "root".into(),
-            password: String::new(),
-            identity_file_path: String::new(),
-            proxy_jump: String::new(),
-            startup_command: String::new(),
-            default_sftp_path: String::new(),
-            tags: String::new(),
-            os_icon: HostOsIcon::Linux,
-            zellij_mode: ZellijPolicy::Detect,
-            zellij_session: "main".into(),
-            forward_agent: false,
-            pinned: false,
-            group_id: None,
-            key_id: None,
-            identity_id: None,
-            theme_id: None,
-        }
-    }
-}
 
 pub fn make_known_host(info: &HostKeyPromptInfo) -> KnownHostEntry {
     let pattern = if info.port == 22 {

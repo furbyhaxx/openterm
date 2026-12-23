@@ -5,7 +5,7 @@ use chrono::Utc;
 use hobel::Tx;
 use openterm_core::{parse_quick_connect, Host, PortForwardRule, ZellijPolicy};
 use openterm_ssh::{
-    connect_and_run_pty, scan_subnet_ssh, spawn_port_forward,
+    connect_and_run_pty, spawn_port_forward,
     SshAuthMethod, SshCommand, SshConnectSpec, SshEvent,
 };
 use tokio::sync::mpsc;
@@ -61,11 +61,8 @@ pub fn sync_pixel_cache(sess: &mut TerminalSession) {
 impl State {
     pub fn build_connect_spec(&self, host: &Host, cols: u32, rows: u32) -> SshConnectSpec {
         let mut auth = Vec::new();
-        if let Some(key_id) = host.key_id.or_else(|| {
-            host.identity_id
-                .and_then(|id| self.vault.identities.iter().find(|i| i.id == id))
-                .and_then(|i| i.key_id)
-        })
+        let identity = self.effective_identity(host);
+        if let Some(key_id) = host.key_id.or_else(|| identity.and_then(|i| i.key_id))
             && let Some(k) = self.vault.keys.iter().find(|k| k.id == key_id) {
                 if let Some(pem) = &k.private_key_pem {
                     auth.push(SshAuthMethod::KeyPem {
@@ -86,11 +83,10 @@ impl State {
                 passphrase: None,
             });
         }
-        if let Some(pw) = host.password.clone().or_else(|| {
-            host.identity_id
-                .and_then(|id| self.vault.identities.iter().find(|i| i.id == id))
-                .and_then(|i| i.password.clone())
-        })
+        if let Some(pw) = host
+            .password
+            .clone()
+            .or_else(|| identity.and_then(|i| i.password.clone()))
             && !pw.is_empty() {
                 auth.push(SshAuthMethod::Password(pw));
             }
@@ -120,26 +116,26 @@ impl State {
                 let target = parse_quick_connect(first_hop).ok()?;
                 let mut tmp = Host::new(target.hostname.clone(), target.hostname);
                 tmp.port = target.port;
-                tmp.username = target.username.unwrap_or_else(|| host.username.clone());
+                tmp.username = target.username.unwrap_or_else(|| self.effective_username(host));
                 Some(Box::new(self.build_connect_spec(&tmp, 80, 24)))
             });
 
-        let (zellij_detect, zellij_auto_attach) = match &host.zellij {
+        let jump_host = jump_host.map(|mut jump| {
+            if jump.socks5_proxy.is_none() {
+                jump.socks5_proxy = host.socks5_proxy.clone();
+            }
+            jump
+        });
+
+        let zellij = self.effective_zellij(host);
+        let (zellij_detect, zellij_auto_attach) = match &zellij {
             ZellijPolicy::Off => (false, None),
             ZellijPolicy::Detect => (true, None),
             ZellijPolicy::AutoAttach { session } => (true, Some(session.clone())),
             ZellijPolicy::PromptPicker => (true, None),
         };
 
-        let user = if !host.username.is_empty() {
-            host.username.clone()
-        } else {
-            host.identity_id
-                .and_then(|id| self.vault.identities.iter().find(|i| i.id == id))
-                .map(|i| i.username.clone())
-                .filter(|u| !u.is_empty())
-                .unwrap_or_else(|| "root".into())
-        };
+        let user = self.effective_username(host);
 
         SshConnectSpec {
             host: host.hostname.clone(),
@@ -153,6 +149,7 @@ impl State {
                 host.keepalive_secs
             },
             forward_agent: host.forward_agent,
+            socks5_proxy: host.socks5_proxy.clone(),
             env_vars: host.env_vars.clone(),
             cols,
             rows,
@@ -195,12 +192,12 @@ impl State {
             session_id,
             Some(host.id),
             self.new_terminal_title(&host.label),
-            host.display_address(),
+            self.host_address(&host),
             cols,
             rows,
             self.vault.settings.scrollback_lines as usize,
         );
-        sess.theme_id = host.theme_id.clone();
+        sess.theme_id = self.effective_theme(&host);
         sess.font_size = host.font_size;
         sess.term.image_protocols_enabled = self.vault.settings.image_protocols_enabled;
         let spec = self.build_connect_spec(&host, u32::from(cols), u32::from(rows));
@@ -498,21 +495,6 @@ impl State {
         }
     }
 
-    pub fn scan_lan_ssh(&mut self, prefix: String) {
-        let (Some(rt), Some(handle)) = (self.rt.clone(), self.handle.clone()) else {
-            return;
-        };
-        self.lan_scanning = true;
-        self.lan_results.clear();
-        rt.spawn(async move {
-            let found = scan_subnet_ssh(&prefix, 22).await;
-            handle.update_if(move |state, _| {
-                state.lan_scanning = false;
-                state.lan_results = found;
-                true
-            });
-        });
-    }
 }
 
 #[cfg(test)]

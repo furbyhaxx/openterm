@@ -1,264 +1,248 @@
-use hobel::{col, el, row, text, El};
+//! The Connections tab: everything that is open, and a quick way to open more.
 
-use crate::state::{ConnectionStatus, MainTab, State, VaultSection};
-use crate::theme::Palette;
-use crate::views::ui::{mono, single_input, ts, vscroll};
+use hobel::{col, row, text, El};
+use hobel_icons as icons;
 
-/// Termius 8.1.0 Connections screen: pill command bar, Ways to connect card, active session cards.
-pub fn connections_screen(s: &State, p: &Palette) -> El {
-    let wrap = col()
+use crate::state::host_actions::uptime;
+use crate::state::sftp_state::Load;
+use crate::state::{ActiveForward, ConnectionStatus, MainTab, SftpTab, State, TerminalSession, VaultSection};
+use crate::theme::Ui;
+use crate::views::ui::{
+    badge, button, empty_state, group, icon_button, icon_tile, list_row, screen_header, section_label, ts,
+    vscroll, BadgeTone, Tone, GUTTER, PAGE_MAX_W,
+};
+use crate::views::vault::host_row::{host_row, quick_row, status_color, status_label};
+use crate::views::vault::search::search_field;
+
+/// Hosts offered for a one-tap connect.
+const RECENT_HOSTS: usize = 5;
+
+pub fn connections_screen(s: &State, ui: &Ui) -> El {
+    let open = s.sessions.len() + s.sftp_tabs.len() + s.active_forwards.len();
+    let detail = match open {
+        0 => None,
+        n => Some(format!("{n} open")),
+    };
+    let mut actions = Vec::new();
+    if cfg!(target_os = "linux") {
+        actions.push(
+            icon_button("conn-local-shell", &icons::TERMINAL, "Local shell", ui)
+                .on_press_tx(|s: &mut State, tx| s.open_local_shell(tx)),
+        );
+    }
+    let body = col()
+        .w_full()
+        .max_w(PAGE_MAX_W)
+        .gap(16.0)
+        .child(search_field(s, "conn-search", ui))
+        .children(content(s, ui));
+    col()
         .key("connections-screen")
         .w_full()
         .h_full()
         .min_h(0.0)
-        .padding(16.0)
-        .gap(14.0)
+        .child(screen_header("Connections", detail, actions, ui))
         .child(
-            row()
-                .w_full()
-                .justify_center()
-                .child(text("Connections").font(ts(18.0, 700.0)).color(p.text)),
+            vscroll(col().key("connections-scroll").w_full().grow(1.0).min_h(0.0)).child(
+                row().w_full().justify_center().child(col().w_full().px(GUTTER).pt(8.0).pb(32.0).child(
+                    row().w_full().justify_center().child(body),
+                )),
+            ),
         )
-        .child(
-            row()
-                .key("conn-quick-pill")
-                .w_full()
-                .px(14.0)
-                .py(10.0)
-                .gap(8.0)
-                .radius(24.0)
-                .fill(p.surface_pressed)
-                .items_center()
-                .child(
-                    col().grow(1.0).min_w(0.0).child(
-                        single_input(
-                            "conn-quick-input",
-                            &s.edits.quick_connect,
-                            "Search or \"ssh user@hostname -p port\"",
-                            p,
-                            false,
-                            |st| &mut st.edits.quick_connect,
-                        )
-                        .on_submit(|st: &mut State, tx| {
-                            st.quick_connect_input = st.edits.quick_connect.text.clone();
-                            st.edits.quick_connect = hobel::TextEdit::default();
-                            st.quick_connect(tx);
-                        }),
-                    ),
-                )
-                .child(
-                    el().shrink()
-                        .on_press_tx(|st: &mut State, tx| {
-                            st.quick_connect_input = st.edits.quick_connect.text.clone();
-                            st.edits.quick_connect = hobel::TextEdit::default();
-                            st.quick_connect(tx);
-                        })
-                        .child(text("Connect").font(ts(13.0, 600.0)).color(p.accent)),
-                ),
-        );
+}
 
-    let mut list = vscroll(col().w_full().grow(1.0).min_h(0.0)).gap(12.0);
+fn content(s: &State, ui: &Ui) -> Vec<El> {
+    let list = s.host_list();
+    let searching = !s.hosts_ui.query.text.trim().is_empty();
+    let mut out = Vec::new();
+    if searching {
+        if let Some(quick) = &list.quick {
+            out.push(group([quick_row(quick, ui)], ui));
+        }
+        let hosts: Vec<El> = list
+            .sections
+            .iter()
+            .flat_map(|sec| sec.hosts.iter().map(|h| host_row(s, h, ui)))
+            .collect();
+        if !hosts.is_empty() {
+            out.push(group(hosts, ui));
+        } else if list.quick.is_none() {
+            out.push(empty_state(
+                "conn-no-match",
+                &icons::SEARCH,
+                "No hosts match",
+                "Type user@host to connect to a server that is not saved.",
+                Vec::new(),
+                ui,
+            ));
+        }
+        return out;
+    }
 
-    if s.sessions.is_empty() && s.sftp_tabs.is_empty() && s.active_forwards.is_empty() {
-        list = list.child(
+    let rows = open_rows(s, ui);
+    if rows.is_empty() {
+        out.push(empty_state(
+            "conn-empty",
+            &icons::TERMINAL,
+            "Nothing open",
+            "Connect to a host and its terminal shows up here.",
+            vec![button("conn-go-hosts", "Go to hosts", Tone::Primary, ui)
+                .on_press(|s: &mut State| s.go_to_section(VaultSection::Hosts))],
+            ui,
+        ));
+    } else {
+        out.push(
             col()
                 .w_full()
-                .padding(18.0)
-                .radius(18.0)
-                .fill(p.surface)
-                .border(1.0, p.border_subtle)
-                .gap(10.0)
-                .child(text("Ways to connect").font(ts(15.0, 700.0)).color(p.text))
-                .child(
-                    text("Connect via SSH, browse files with SFTP, or discover devices on your local network.")
-                        .font(ts(12.5, 400.0))
-                        .color(p.text_muted)
-                        .wrap(),
-                )
-                .child(way_card("⇄", "Connect via SFTP", p, |st| st.main_tab = MainTab::Sftp))
-                .child(way_card("◉", "Discover local devices", p, |st| {
-                    st.main_tab = MainTab::Vault;
-                    st.vault_section = VaultSection::Hosts;
-                    let pfx = st.edits.lan_prefix.text.clone();
-                    st.scan_lan_ssh(pfx);
-                }))
-                .child(way_card("▤", "Open saved hosts", p, |st| {
-                    st.main_tab = MainTab::Vault;
-                    st.vault_section = VaultSection::Hosts;
-                })),
+                .gap(8.0)
+                .child(section_label("Open", ui))
+                .child(group(rows, ui)),
         );
     }
-
-    if !s.sessions.is_empty() {
-        list = list.child(section_label("TERMINAL (SSH)", s.sessions.len(), p));
-        for sess in &s.sessions {
-            let sid = sess.id;
-            let status_color = match sess.status {
-                ConnectionStatus::Connected => p.term_accent,
-                ConnectionStatus::Connecting => p.warning,
-                ConnectionStatus::Error => p.danger,
-                ConnectionStatus::Closed => p.text_subtle,
-            };
-            list = list.child(
-                row()
-                    .key(format!("conn-ssh/{sid}"))
-                    .w_full()
-                    .padding(14.0)
-                    .radius(16.0)
-                    .fill(p.term_addon_bg)
-                    .border(1.0, p.term_tab_bg)
-                    .justify_between()
-                    .items_center()
-                    .on_press(move |s: &mut State| s.active_session = Some(sid))
-                    .child(
-                        col()
-                            .grow(1.0)
-                            .min_w(0.0)
-                            .gap(4.0)
-                            .child(
-                                row()
-                                    .gap(8.0)
-                                    .items_center()
-                                    .child(el().w(8.0).h(8.0).radius(4.0).fill(status_color))
-                                    .child(text(sess.title.clone()).font(ts(15.0, 600.0)).color(p.term_accent))
-                                    .child(if sess.zellij.active_session.is_some() {
-                                        el().px(6.0)
-                                            .py(1.5)
-                                            .radius(5.0)
-                                            .fill(p.term_tab_bg)
-                                            .child(
-                                                text(format!(
-                                                    "Z:{}",
-                                                    sess.zellij.active_session.as_deref().unwrap_or("")
-                                                ))
-                                                .font(mono(10.0, 700.0))
-                                                .color(p.term_accent),
-                                            )
-                                    } else {
-                                        el()
-                                    }),
-                            )
-                            .child(
-                                text(format!("{} · {}", sess.address, sess.status_text))
-                                    .font(mono(11.5, 400.0))
-                                    .color(crate::theme::hex(0x94A3B8)),
-                            ),
-                    )
-                    .child(
-                        el().key(format!("conn-close/{sid}"))
-                            .shrink()
-                            .px(10.0)
-                            .py(6.0)
-                            .radius(8.0)
-                            .fill(p.term_key_bg)
-                            .label("Close session")
-                            .on_press(move |s: &mut State| s.close_session(sid))
-                            .child(text("×").font(ts(15.0, 600.0)).color(crate::theme::hex(0xCBD5E1))),
-                    ),
-            );
-        }
+    let recent = s.recent_hosts(RECENT_HOSTS);
+    if !recent.is_empty() {
+        out.push(
+            col()
+                .w_full()
+                .gap(8.0)
+                .child(section_label("Recent hosts", ui))
+                .child(group(recent.iter().map(|h| host_row(s, h, ui)), ui)),
+        );
     }
-
-    if !s.sftp_tabs.is_empty() {
-        list = list.child(section_label("SFTP TABS", s.sftp_tabs.len(), p));
-        for (idx, tab) in s.sftp_tabs.iter().enumerate() {
-            list = list.child(
-                row()
-                    .key(format!("conn-sftp/{}", tab.id))
-                    .w_full()
-                    .padding(14.0)
-                    .radius(16.0)
-                    .fill(p.surface)
-                    .border(1.0, p.border_subtle)
-                    .justify_between()
-                    .items_center()
-                    .on_press(move |s: &mut State| {
-                        s.active_sftp_tab = idx;
-                        s.main_tab = MainTab::Sftp;
-                    })
-                    .child(
-                        col()
-                            .grow(1.0)
-                            .min_w(0.0)
-                            .gap(2.0)
-                            .child(text(tab.title.clone()).font(ts(14.5, 600.0)).color(p.text))
-                            .child(text(tab.current_path.clone()).font(mono(11.5, 400.0)).color(p.text_muted)),
-                    )
-                    .child(text("SFTP →").font(ts(12.0, 600.0)).color(p.badge_sftp)),
-            );
-        }
-    }
-
-    if !s.active_forwards.is_empty() {
-        list = list.child(section_label("PORT FORWARDS", s.active_forwards.len(), p));
-        for fwd in &s.active_forwards {
-            let rid = fwd.rule.id;
-            let active = fwd.active;
-            list = list.child(
-                row()
-                    .key(format!("conn-fwd/{rid}"))
-                    .w_full()
-                    .padding(14.0)
-                    .radius(16.0)
-                    .fill(p.surface)
-                    .border(1.0, p.border_subtle)
-                    .justify_between()
-                    .items_center()
-                    .child(
-                        col()
-                            .grow(1.0)
-                            .min_w(0.0)
-                            .gap(2.0)
-                            .child(text(fwd.rule.label.clone()).font(ts(14.0, 600.0)).color(p.text))
-                            .child(
-                                text(format!("{} · {}", fwd.rule.summary(), fwd.status))
-                                    .font(mono(11.5, 400.0))
-                                    .color(if active { p.success } else { p.text_muted }),
-                            ),
-                    )
-                    .child(
-                        el().key(format!("conn-fwd-stop/{rid}"))
-                            .shrink()
-                            .px(10.0)
-                            .py(6.0)
-                            .radius(8.0)
-                            .fill(p.surface_elevated)
-                            .on_press(move |s: &mut State| s.stop_port_forward(rid))
-                            .child(text("Stop").font(ts(12.0, 600.0)).color(p.danger)),
-                    ),
-            );
-        }
-    }
-
-    wrap.child(list)
+    out
 }
 
-fn way_card(icon: &'static str, title: &'static str, p: &Palette, on_tap: fn(&mut State)) -> El {
+/// Terminals, file tabs and port forwards in one list.
+fn open_rows(s: &State, ui: &Ui) -> Vec<El> {
+    let mut rows: Vec<El> = s.sessions.iter().map(|sess| session_row(sess, ui)).collect();
+    rows.extend(s.sftp_tabs.iter().map(|tab| files_row(s, tab, ui)));
+    rows.extend(s.active_forwards.iter().map(|f| forward_row(f, ui)));
+    rows
+}
+
+/// Glyph, word and what follows it: how long it has been open, or what went wrong.
+fn status_line(status: ConnectionStatus, note: String, ui: &Ui) -> El {
     row()
         .w_full()
-        .px(14.0)
-        .py(12.0)
-        .gap(12.0)
-        .radius(14.0)
-        .fill(p.surface_elevated)
-        .items_center()
-        .on_press(on_tap)
+        .gap(8.0)
+        .items_start()
+        .child(status_label(status, ui))
         .child(
-            el().w(34.0)
-                .h(34.0)
-                .radius(10.0)
-                .fill(p.bg)
-                .center()
-                .child(text(icon).font(ts(14.0, 700.0)).color(p.text)),
+            text(note)
+                .font(ts(12.5, 400.0))
+                .color(if status == ConnectionStatus::Error { status_color(status, ui) } else { ui.text_muted })
+                .wrap()
+                .grow(1.0)
+                .min_w(0.0),
         )
-        .child(text(title).font(ts(14.0, 600.0)).color(p.text))
 }
 
-fn section_label(title: &'static str, count: usize, p: &Palette) -> El {
-    row()
-        .px(2.0)
-        .py(4.0)
-        .gap(6.0)
-        .child(text(title).font(ts(11.0, 700.0)).color(p.text_subtle))
-        .child(text(format!("({count})")).font(ts(11.0, 600.0)).color(p.accent))
+fn session_row(sess: &TerminalSession, ui: &Ui) -> El {
+    let id = sess.id;
+    let note = match sess.status {
+        ConnectionStatus::Connected => format!("open for {}", uptime(sess.started_at)),
+        status => sess
+            .status_text
+            .strip_prefix(status.word())
+            .unwrap_or(&sess.status_text)
+            .trim()
+            .to_owned(),
+    };
+    let mut r = list_row(format!("conn-ssh/{id}"), sess.title.clone(), ui)
+        .leading(icon_tile(&icons::TERMINAL, ui.accent, ui))
+        .detail_el(
+            col()
+                .w_full()
+                .gap(3.0)
+                .child(
+                    text(sess.address.clone())
+                        .font(crate::views::ui::mono(12.5, 400.0))
+                        .color(ui.text_muted)
+                        .truncate(),
+                )
+                .child(status_line(sess.status, note, ui)),
+        );
+    if let Some(name) = &sess.zellij.active_session {
+        r = r.badge(badge(Some(&icons::LAYOUT_GRID), name.clone(), BadgeTone::Neutral, ui));
+    }
+    if matches!(sess.status, ConnectionStatus::Closed | ConnectionStatus::Error) {
+        r = r.trailing(
+            icon_button(format!("conn-reconnect/{id}"), &icons::REFRESH_CW, "Reconnect", ui)
+                .on_press_tx(move |s: &mut State, tx| {
+                    s.reconnect_session(id, tx);
+                    s.show_session(id);
+                }),
+        );
+    }
+    r.trailing(
+        icon_button(format!("conn-close/{id}"), &icons::X, format!("Close {}", sess.title), ui)
+            .on_press(move |s: &mut State| s.ask_close_session(id)),
+    )
+    .build()
+    .on_press(move |s: &mut State| s.show_session(id))
+}
+
+fn files_row(s: &State, tab: &SftpTab, ui: &Ui) -> El {
+    let id = tab.id;
+    let (status, note) = match &tab.load {
+        Load::Failed(failure) => (ConnectionStatus::Error, failure.words.clone()),
+        Load::Loading => (ConnectionStatus::Connecting, "opening the folder".to_owned()),
+        Load::Ready => (ConnectionStatus::Connected, "browsing files".to_owned()),
+    };
+    let at = s.sftp_tabs.iter().position(|t| t.id == id).unwrap_or(0);
+    let mut r = list_row(format!("conn-sftp/{id}"), format!("{} files", tab.title), ui)
+        .leading(icon_tile(&icons::FOLDER, ui.accent, ui))
+        .detail_el(
+            col()
+                .w_full()
+                .gap(3.0)
+                .child(
+                    text(tab.current_path.clone())
+                        .font(crate::views::ui::mono(12.5, 400.0))
+                        .color(ui.text_muted)
+                        .truncate(),
+                )
+                .child(status_line(status, note, ui)),
+        );
+    if status == ConnectionStatus::Error {
+        r = r.trailing(
+            icon_button(format!("conn-reconnect/{id}"), &icons::REFRESH_CW, "Reconnect", ui)
+                .on_press(move |s: &mut State| s.reopen_files_tab(id)),
+        );
+    }
+    r.trailing(
+        icon_button(format!("conn-close/{id}"), &icons::X, format!("Close files of {}", tab.title), ui)
+            .on_press(move |s: &mut State| s.ask_close_files_tab(id)),
+    )
+    .build()
+    .on_press(move |s: &mut State| {
+        s.go_to_tab(MainTab::Sftp);
+        s.sftp_activate(at);
+    })
+}
+
+fn forward_row(f: &ActiveForward, ui: &Ui) -> El {
+    let rid = f.rule.id;
+    let status = if f.active { ConnectionStatus::Connected } else { ConnectionStatus::Closed };
+    let mut r = list_row(format!("conn-fwd/{rid}"), f.rule.label.clone(), ui)
+        .leading(icon_tile(&icons::ARROW_UP_DOWN, ui.accent, ui))
+        .detail_el(
+            col()
+                .w_full()
+                .gap(3.0)
+                .child(
+                    text(f.rule.summary())
+                        .font(crate::views::ui::mono(12.5, 400.0))
+                        .color(ui.text_muted)
+                        .truncate(),
+                )
+                .child(status_line(status, f.status.clone(), ui)),
+        );
+    if f.active {
+        r = r.trailing(
+            button(format!("conn-fwd-stop/{rid}"), "Stop", Tone::Quiet, ui)
+                .on_press(move |s: &mut State| s.stop_port_forward(rid)),
+        );
+    }
+    r.build_static()
 }

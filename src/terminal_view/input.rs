@@ -28,7 +28,7 @@ pub fn send_input(sess: &mut TerminalSession, bytes: Vec<u8>) {
 /// covers the terminal.
 pub fn on_key_capture(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
     let modal = s.overlay.is_open()
-        || s.host_editor.is_some()
+        || s.page().is_some()
         || s.host_key_prompt.is_some()
         || s.password_prompt.is_some()
         || s.library.snippets.prompt.is_some();

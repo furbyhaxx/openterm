@@ -3,6 +3,7 @@ use openterm_core::{AppearanceMode, Group, Host, HostOsIcon, ZellijPolicy};
 use openterm_zellij::{ZellijInputMode, ZellijPane, ZellijSession, ZellijTab};
 use uuid::Uuid;
 
+use super::hosts_demo;
 use super::overlays::Prompt;
 use super::sftp_demo;
 use super::terminal_demo;
@@ -34,7 +35,20 @@ pub const SCENES: &[Scene] = &[
     ("terminal-link", terminal_demo::link),
     ("terminal-zellij", terminal_demo::zellij),
     ("terminal-tools", terminal_demo::tools),
-    ("connections", |s| tab(s, MainTab::Connections)),
+    ("hosts", hosts_demo::many),
+    ("hosts-few", hosts_demo::few),
+    ("hosts-group", hosts_demo::hosts_group),
+    ("hosts-search", hosts_demo::hosts_search),
+    ("hosts-search-address", hosts_demo::hosts_search_address),
+    ("host-new", hosts_demo::host_new),
+    ("host-edit", hosts_demo::host_edit),
+    ("host-edit-open", hosts_demo::host_edit_open),
+    ("host-edit-errors", hosts_demo::host_edit_errors),
+    ("group-edit", hosts_demo::group_edit),
+    ("discovery-scan", hosts_demo::discovery_scan),
+    ("discovery-found", hosts_demo::discovery_found),
+    ("connections", hosts_demo::connections),
+    ("connections-empty", hosts_demo::connections_empty),
     ("sftp", |s| tab(s, MainTab::Sftp)),
     ("files-hosts", |s| {
         tab(s, MainTab::Sftp);
@@ -193,7 +207,7 @@ fn section(s: &mut State, section: VaultSection) {
 }
 
 /// A realistic set of hosts, keys, sessions and transfers.
-fn sample(state: &mut State) {
+pub(super) fn sample(state: &mut State) {
     state.demo_scene = true;
     state.vault.settings.appearance = AppearanceMode::System;
     let prod_id = Uuid::new_v4();
