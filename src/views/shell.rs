@@ -335,7 +335,7 @@ fn session_tabs(s: &State, ui: &Ui) -> El {
                 )
                 .child(
                     el().key(format!("ttab-close/{id}"))
-                        .size(36.0, TOUCH)
+                        .size(TOUCH, TOUCH)
                         .shrink()
                         .radius(8.0)
                         .center()
