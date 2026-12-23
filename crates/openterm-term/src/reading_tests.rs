@@ -91,3 +91,17 @@ fn a_cursor_style_the_program_set_is_told_from_the_default() {
     term.feed(b"\x1b[?25l");
     assert!(!term.cursor().visible);
 }
+
+#[test]
+fn a_new_scrollback_limit_takes_effect_on_a_running_terminal() {
+    let mut term = OpenTerm::new(20, 4, 100);
+    flood(&mut term, 0, 90);
+    term.set_scrollback_limit(30);
+    assert_eq!(term.history_size(), 30);
+    let text = term.all_text();
+    assert!(text.contains("line 89") && !text.contains("line 20"));
+
+    term.set_scrollback_limit(60);
+    flood(&mut term, 90, 140);
+    assert!(term.all_text().contains("line 81"), "more lines stay now");
+}

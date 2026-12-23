@@ -9,7 +9,7 @@ use uuid::Uuid;
 
 use super::metrics::{font_size_of, Metrics};
 use super::selection;
-use super::view_state::Gesture;
+use super::view_state::{Applied, Gesture};
 use crate::state::{ConnectionStatus, State, TerminalSession};
 
 /// How fast a flung scroll slows down: its speed falls by this share every second.
@@ -87,10 +87,20 @@ pub fn on_modifiers(s: &mut State, mods: hobel::Mods, tx: &mut Tx) {
 /// Returns whether the view must run again.
 pub fn poll(s: &mut State, clock: f64, tx: &mut Tx) -> bool {
     let mut changed = false;
+    let wanted = Applied {
+        scrollback: s.vault.settings.scrollback_lines,
+        image_mib: s.vault.settings.image_cache_max_mib,
+    };
     for i in 0..s.sessions.len() {
         let blink = blinking(s, &s.sessions[i]);
         let size = font_size_of(s, &s.sessions[i]);
         let sess = &mut s.sessions[i];
+        if sess.view.applied != Some(wanted) {
+            sess.view.applied = Some(wanted);
+            sess.term.set_scrollback_limit(wanted.scrollback as usize);
+            sess.term.images.set_max_bytes(usize::from(wanted.image_mib) << 20);
+            changed = true;
+        }
         let m = Metrics::new(size);
         changed |= step_fling(sess, m, clock, tx);
         changed |= step_edge_scroll(sess, clock, tx);

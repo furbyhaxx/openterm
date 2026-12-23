@@ -105,14 +105,15 @@ impl State {
     }
 
     /// One step back: the innermost open thing closes first.
-    pub fn go_back(&mut self, _tx: &mut Tx) {
+    pub fn go_back(&mut self, tx: &mut Tx) {
         if self.overlay.is_open() {
             self.close_overlay();
         } else if let Some(page) = self.page() {
             self.leave_page(page);
         } else if let Some(sess) = self.active_session_mut() {
             if sess.search_open {
-                sess.search_open = false;
+                let id = sess.id;
+                self.terminal_search_close(id, tx);
             } else if sess.addon != KeyboardAddonTab::None {
                 sess.addon = KeyboardAddonTab::None;
             } else {

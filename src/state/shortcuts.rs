@@ -124,8 +124,8 @@ impl State {
             Command::NextTerminal => self.step_session(1),
             Command::PreviousTerminal => self.step_session(-1),
             Command::FindInTerminal => {
-                if let Some(sess) = self.active_session_mut() {
-                    sess.search_open = true;
+                if let Some(id) = self.active_session {
+                    self.open_terminal_search(id);
                 }
             }
             Command::LargerText => self.step_terminal_text(1),

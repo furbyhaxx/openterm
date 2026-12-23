@@ -86,7 +86,6 @@ pub struct HoverLink {
 /// What the settings last set in a session's terminal engine, to tell when it must be set again.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Applied {
-    pub cursor: openterm_core::CursorStyle,
     pub scrollback: u32,
     pub image_mib: u16,
 }

@@ -480,13 +480,26 @@ impl OpenTerm {
                 self.reading_since = None;
             }
             if after > self.scrollback_limit {
-                let grid = self.term.grid_mut();
-                grid.update_history(self.scrollback_limit);
-                grid.update_history(self.scrollback_limit + HISTORY_HEADROOM);
+                self.trim_history();
             }
         }
         if self.display_offset() == 0 {
             self.reading_since = None;
+        }
+    }
+
+    fn trim_history(&mut self) {
+        let limit = self.scrollback_limit;
+        let grid = self.term.grid_mut();
+        grid.update_history(limit);
+        grid.update_history(limit + HISTORY_HEADROOM);
+    }
+
+    /// Changes how many lines of output stay, dropping the oldest ones above `limit` at once.
+    pub fn set_scrollback_limit(&mut self, limit: usize) {
+        if limit != self.scrollback_limit {
+            self.scrollback_limit = limit;
+            self.trim_history();
         }
     }
 
