@@ -68,6 +68,7 @@ pub fn build_terminal_surface(sess: &TerminalSession, state: &State, cx: &Cx<Sta
         .fill(bg)
         .cursor(pointer)
         .focusable(true)
+        .no_focus_ring()
         .label(format!("Terminal {}", sess.title))
         .on_key(move |s: &mut State, ev: &KeyEvent, tx: &mut Tx| {
             if gestures::clipboard_chord(ev, 'c') {

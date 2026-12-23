@@ -171,6 +171,18 @@ impl State {
         }
     }
 
+    /// `label`, or "label 2" and so on while a terminal with that name is open.
+    pub(crate) fn new_terminal_title(&self, label: &str) -> String {
+        let taken = |title: &str| self.sessions.iter().any(|s| s.title == title);
+        if !taken(label) {
+            return label.to_owned();
+        }
+        (2..)
+            .map(|n| format!("{label} {n}"))
+            .find(|title| !taken(title))
+            .unwrap_or_default()
+    }
+
     pub fn connect_host(&mut self, host_id: Uuid, tx: &mut Tx) {
         let Some(host) = self.vault.hosts.iter().find(|h| h.id == host_id).cloned() else {
             return;
@@ -185,7 +197,7 @@ impl State {
         let mut sess = TerminalSession::new(
             session_id,
             Some(host.id),
-            host.label.clone(),
+            self.new_terminal_title(&host.label),
             host.display_address(),
             cols,
             rows,

@@ -3,9 +3,10 @@
 //! wide windows put the tools panel at the side and leave the soft keyboard's keys out.
 
 use hobel::{col, el, row, Cx, El, Tx};
+use openterm_core::AppearanceMode;
 
 use crate::state::{ConnectionStatus, KeyboardAddonTab, State, TerminalSession};
-use crate::theme::Ui;
+use crate::theme::{palette, Ui};
 use crate::views::key_bar::extra_key_bar;
 use crate::views::terminal_header::{connection_notice, header, search_bar};
 use crate::views::terminal_tools::tools_panel;
@@ -80,7 +81,7 @@ fn terminal_area(s: &State, sess: &TerminalSession, cx: &Cx<State>, ui: &Ui) -> 
         });
     if ui.touch
         && sess.status == ConnectionStatus::Connected
-        && let Some(stick) = crate::views::joystick::overlay(s, sess, ui)
+        && let Some(stick) = crate::views::joystick::overlay(s, sess, &palette(AppearanceMode::Dark, true))
     {
         area = area.child(stick);
     }

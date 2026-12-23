@@ -13,6 +13,8 @@ pub struct Palette {
     pub surface: Color,
     pub surface_elevated: Color,
     pub surface_pressed: Color,
+    /// Buttons that are not the main action; visible on the page and on cards.
+    pub control: Color,
     /// Laid over a surface under the pointer.
     pub hover: Color,
     pub scrim: Color,
@@ -80,6 +82,7 @@ pub fn palette(mode: AppearanceMode, cx_dark: bool) -> Palette {
             surface: hex(0x1A2030),
             surface_elevated: hex(0x23293E),
             surface_pressed: hex(0x2E3650),
+            control: hex(0x262D43),
             hover: hexa(0xFFFFFF, 0x0A),
             scrim: hexa(0x05070D, 0xA6),
             border: hex(0x3A435E),
@@ -124,6 +127,7 @@ pub fn palette(mode: AppearanceMode, cx_dark: bool) -> Palette {
             surface: hex(0xFFFFFF),
             surface_elevated: hex(0xEFF3F6),
             surface_pressed: hex(0xDCE4E8),
+            control: hex(0xDFE6EA),
             hover: hexa(0x0B1530, 0x0A),
             scrim: hexa(0x0B1020, 0x73),
             border: hex(0xC5D0D4),

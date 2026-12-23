@@ -180,7 +180,6 @@ impl State {
                 TermEvent::PtyWrite(reply) => {
                     sess.send_bytes(reply);
                 }
-                TermEvent::Title(title) if !title.is_empty() => sess.title = title,
                 TermEvent::Bell => ring_bell(sess, bell, clock, tx),
                 TermEvent::ClipboardWrite(b64) => clipboard_write = Some(b64),
                 TermEvent::ClipboardQuery => clipboard_query = true,

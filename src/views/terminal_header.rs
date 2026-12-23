@@ -70,6 +70,9 @@ pub fn header(s: &State, sess: &TerminalSession, ui: &Ui) -> El {
     let ink = state_ink(sess.status, ui);
     let down = sess.status != ConnectionStatus::Connected;
 
+    // The tab already names the host; the program's own title says what runs there.
+    let program = Some(sess.term.title.trim()).filter(|t| !t.is_empty() && !down);
+
     let mut title = row()
         .key("term-title")
         .grow(1.0)
@@ -83,7 +86,7 @@ pub fn header(s: &State, sess: &TerminalSession, ui: &Ui) -> El {
         .child(status_mark(sess.status, 18.0, ui));
     if ui.wide {
         title = title
-            .child(text(sess.title.clone()).font(ts(14.0, 600.0)).color(ui.text).truncate())
+            .children(program.map(|p| text(p).font(ts(14.0, 600.0)).color(ui.text).truncate()))
             .child(text(sess.address.clone()).font(ts(13.0, 400.0)).color(ui.text_muted).truncate());
         if down {
             title = title.child(text(sess.status.word()).font(ts(13.0, 600.0)).color(ink));
@@ -95,7 +98,12 @@ pub fn header(s: &State, sess: &TerminalSession, ui: &Ui) -> El {
             .min_w(0.0)
             .child(text(sess.status.word()).font(ts(12.0, 600.0)).color(ink))
             .child(text("·").font(ts(12.0, 400.0)).color(ui.text_subtle))
-            .child(text(sess.address.clone()).font(ts(12.0, 400.0)).color(ui.text_muted).truncate());
+            .child(
+                text(program.unwrap_or(&sess.address).to_owned())
+                    .font(ts(12.0, 400.0))
+                    .color(ui.text_muted)
+                    .truncate(),
+            );
         title = title.child(
             col()
                 .grow(1.0)

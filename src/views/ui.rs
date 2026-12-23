@@ -137,7 +137,7 @@ fn button_with(
     let label = label.into();
     let (fill, ink) = match tone {
         Tone::Primary => (Some(ui.accent_fill), ui.accent_text),
-        Tone::Neutral => (Some(ui.surface_elevated), ui.text),
+        Tone::Neutral => (Some(ui.control), ui.text),
         Tone::Quiet => (None, ui.accent),
         Tone::Danger => (Some(ui.danger_fill), ui.accent_text),
     };

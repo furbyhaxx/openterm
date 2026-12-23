@@ -100,6 +100,7 @@ impl ConnectionStatus {
 pub struct TerminalSession {
     pub id: Uuid,
     pub host_id: Option<Uuid>,
+    /// The host's name, numbered when it has several terminals.
     pub title: String,
     pub address: String,
     pub term: OpenTerm,

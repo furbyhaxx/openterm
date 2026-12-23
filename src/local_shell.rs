@@ -21,7 +21,7 @@ impl State {
         let mut session = TerminalSession::new(
             id,
             None,
-            title,
+            self.new_terminal_title(&title),
             "localhost".into(),
             spec.cols,
             spec.rows,

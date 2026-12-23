@@ -8,7 +8,7 @@ use openterm_core::BarKey;
 use uuid::Uuid;
 
 use crate::state::{State, TerminalSession};
-use crate::theme::Ui;
+use crate::theme::Palette;
 
 /// Fraction of the stick's radius the thumb must leave before an arrow fires.
 const DEAD_ZONE: f32 = 0.28;
@@ -406,7 +406,7 @@ fn dot(color: hobel::Color) -> El {
 }
 
 /// The joystick to float over the terminal area of `sess`, when it is enabled and fits.
-pub fn overlay(st: &State, sess: &TerminalSession, ui: &Ui) -> Option<El> {
+pub fn overlay(st: &State, sess: &TerminalSession, ui: &Palette) -> Option<El> {
     let kb = &st.vault.settings.keyboard;
     if !kb.joystick_enabled {
         return None;
