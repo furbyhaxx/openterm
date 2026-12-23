@@ -1,5 +1,7 @@
 use hobel::biometrics::BiometricResult;
 use hobel::Tx;
+use openterm_core::Host;
+use uuid::Uuid;
 
 use super::VaultGate;
 use crate::state::State;
@@ -32,4 +34,18 @@ fn links_wait_until_the_vault_is_unlocked() {
     assert!(s.sessions.is_empty() && !s.overlay.is_open());
     s.unlock_answered(BiometricResult::Authenticated, &mut tx);
     assert!(s.overlay.is_open(), "the link asks before it connects");
+}
+
+#[test]
+fn terminals_that_were_open_last_time_come_back_on_request_only() {
+    let mut s = locked();
+    let mut tx = Tx::default();
+    let host = Host::new("box", "10.0.0.9");
+    s.local.open_hosts = vec![host.id, Uuid::new_v4()];
+    s.vault.hosts.push(host);
+    s.unlock_answered(BiometricResult::Authenticated, &mut tx);
+    assert!(s.sessions.is_empty());
+    let offer = s.notices.items().iter().find(|n| n.text.contains("box")).map(|n| n.id);
+    s.run_notice_action(offer.expect("an offer to open it again"), &mut tx);
+    assert_eq!(s.sessions.len(), 1, "a deleted host is left out");
 }

@@ -8,7 +8,7 @@ use crate::state::notify::{Notice, NoticeKind};
 use crate::state::overlays::{ActionSheet, Confirm, Overlay, Picker};
 use crate::state::State;
 use crate::theme::Ui;
-use crate::views::ui::{button, icon_el, pressable, ts, vscroll, Tone, CONTROL_H, GUTTER};
+use crate::views::ui::{button, icon_el, mono, pressable, ts, vscroll, Tone, CONTROL_H, GUTTER};
 
 const SHEET_W: f32 = 440.0;
 /// A picker list scrolls inside the sheet beyond this height.
@@ -55,26 +55,28 @@ fn confirm(c: &Confirm, ui: &Ui) -> Dialog {
 }
 
 fn picker(p: &Picker, search: &TextEdit, ui: &Ui) -> Dialog {
+    let rows = p.matching(&search.text);
     let mut dialog = Dialog::new("picker", p.title.clone());
     if p.searchable {
-        dialog = dialog.child(
-            row().w_full().px(20.0).pb(10.0).child(
-                TextInput::new(search)
-                    .label("Search")
-                    .placeholder("Search")
-                    .width(None)
-                    .height(CONTROL_H)
-                    .text_style(ts(15.0, 400.0))
-                    .leading_icon(&hobel_icons::SEARCH)
-                    .on_edit(|s: &mut State| &mut s.picker_search)
-                    .build(&ui.k),
-            ),
-        );
+        let field = TextInput::new(search)
+            .label("Search")
+            .placeholder("Search")
+            .width(None)
+            .height(CONTROL_H)
+            .text_style(ts(15.0, 400.0))
+            .leading_icon(&hobel_icons::SEARCH)
+            .on_edit(|s: &mut State| &mut s.picker_search)
+            .on_change(|s: &mut State, _| s.picker_search_changed())
+            .on_key(|s: &mut State, ev, tx| s.picker_key(&ev.key, tx))
+            .active_descendant(rows.get(p.cursor).map(|i| format!("pick/{}", i.id)))
+            .build(&ui.k)
+            .key("picker-search");
+        let field = if ui.touch { field } else { field.autofocus() };
+        dialog = dialog.child(row().w_full().px(20.0).pb(10.0).child(field));
     }
     let mut list = col().w_full().px(8.0).pb(12.0);
-    let mut any = false;
-    for item in p.matching(&search.text) {
-        any = true;
+    let any = !rows.is_empty();
+    for (i, item) in rows.into_iter().enumerate() {
         let id = item.id.clone();
         let selected = p.selected.as_ref() == Some(&item.id);
         let mut copy = col().grow(1.0).min_w(0.0).gap(2.0).child(
@@ -101,10 +103,16 @@ fn picker(p: &Picker, search: &TextEdit, ui: &Ui) -> Dialog {
             ui,
         )
         .on_press_tx(move |s: &mut State, tx| s.overlay_pick(&id, tx));
+        if p.searchable && !ui.touch && i == p.cursor {
+            r = r.fill(ui.surface_pressed);
+        }
         if let Some(glyph) = item.icon {
             r = r.child(icon_el(glyph, 20.0, if selected { ui.accent } else { ui.text_muted }));
         }
         r = r.child(copy);
+        if let Some(hint) = item.hint {
+            r = r.child(text(hint).font(mono(12.0, 500.0)).color(ui.text_muted).shrink());
+        }
         if selected {
             r = r.child(icon_el(&hobel_icons::CHECK, 20.0, ui.accent));
         }

@@ -3,7 +3,7 @@
 
 use std::rc::Rc;
 
-use hobel::{Icon, TextEdit, Tx};
+use hobel::{Icon, Key, TextEdit, Tx};
 
 use super::State;
 
@@ -50,6 +50,8 @@ pub struct PickItem {
     pub title: String,
     pub detail: Option<String>,
     pub icon: Option<&'static Icon>,
+    /// Quiet text at the end of the row, such as a shortcut.
+    pub hint: Option<String>,
 }
 
 impl PickItem {
@@ -59,7 +61,13 @@ impl PickItem {
             title: title.into(),
             detail: None,
             icon: None,
+            hint: None,
         }
+    }
+
+    pub fn hint(mut self, hint: impl Into<String>) -> Self {
+        self.hint = Some(hint.into());
+        self
     }
 
     pub fn detail(mut self, detail: impl Into<String>) -> Self {
@@ -85,6 +93,10 @@ pub struct Picker {
     pub searchable: bool,
     /// Shown when `items` is empty.
     pub empty_hint: String,
+    /// The row the arrow keys are on, counted among the matching ones.
+    pub cursor: usize,
+    /// Makes a first row out of the search text itself, such as an address to connect to.
+    from_search: Option<fn(&str) -> Option<PickItem>>,
     choose: Choose,
 }
 
@@ -100,6 +112,8 @@ impl Picker {
             items,
             selected: None,
             empty_hint: "Nothing to choose from yet.".into(),
+            cursor: 0,
+            from_search: None,
             choose: Rc::new(choose),
         }
     }
@@ -115,17 +129,45 @@ impl Picker {
         self
     }
 
-    /// The rows that match `search`.
-    pub fn matching(&self, search: &str) -> impl Iterator<Item = &PickItem> {
+    /// Always shows the search field, whatever the number of rows.
+    pub fn searchable(mut self) -> Self {
+        self.searchable = true;
+        self
+    }
+
+    pub fn from_search(mut self, item: fn(&str) -> Option<PickItem>) -> Self {
+        self.from_search = Some(item);
+        self
+    }
+
+    /// The rows for `search`: those that contain every word of it, titles that start with it first.
+    pub fn matching(&self, search: &str) -> Vec<PickItem> {
         let query = search.trim().to_lowercase();
-        self.items.iter().filter(move |item| {
-            query.is_empty()
-                || item.title.to_lowercase().contains(&query)
-                || item
-                    .detail
-                    .as_ref()
-                    .is_some_and(|d| d.to_lowercase().contains(&query))
-        })
+        let mut found: Vec<(u8, &PickItem)> = self
+            .items
+            .iter()
+            .filter_map(|item| {
+                let title = item.title.to_lowercase();
+                let detail = item.detail.as_deref().unwrap_or_default().to_lowercase();
+                let all = query
+                    .split_whitespace()
+                    .all(|word| title.contains(word) || detail.contains(word));
+                let rank = if title.starts_with(&query) {
+                    0
+                } else if title.contains(&query) {
+                    1
+                } else {
+                    2
+                };
+                all.then_some((rank, item))
+            })
+            .collect();
+        found.sort_by_key(|(rank, _)| *rank);
+        self.from_search
+            .and_then(|make| make(search.trim()))
+            .into_iter()
+            .chain(found.into_iter().map(|(_, item)| item.clone()))
+            .collect()
     }
 }
 
@@ -213,7 +255,11 @@ impl State {
         self.overlay = Overlay::Confirm(confirm);
     }
 
-    pub fn open_picker(&mut self, picker: Picker) {
+    /// Opens on the current value.
+    pub fn open_picker(&mut self, mut picker: Picker) {
+        if let Some(selected) = &picker.selected {
+            picker.cursor = picker.items.iter().position(|i| &i.id == selected).unwrap_or(0);
+        }
         self.picker_search = TextEdit::default();
         self.overlay = Overlay::Picker(picker);
     }
@@ -229,6 +275,38 @@ impl State {
     pub(crate) fn overlay_confirm(&mut self, tx: &mut Tx) {
         if let Overlay::Confirm(c) = std::mem::take(&mut self.overlay) {
             (c.run)(self, tx);
+        }
+    }
+
+    /// Arrow keys and Enter in an open picker; false leaves the key to the search field.
+    pub(crate) fn picker_key(&mut self, key: &Key, tx: &mut Tx) -> bool {
+        let Overlay::Picker(p) = &mut self.overlay else { return false };
+        let rows = p.matching(&self.picker_search.text);
+        let last = rows.len().saturating_sub(1);
+        p.cursor = match key {
+            Key::Down if p.cursor >= last => 0,
+            Key::Down => p.cursor + 1,
+            Key::Up if p.cursor == 0 => last,
+            Key::Up => p.cursor.min(last) - 1,
+            Key::PageDown => (p.cursor + 6).min(last),
+            Key::PageUp => p.cursor.saturating_sub(6),
+            Key::Enter => {
+                if let Some(id) = rows.get(p.cursor).map(|item| item.id.clone()) {
+                    self.overlay_pick(&id, tx);
+                }
+                return true;
+            }
+            _ => return false,
+        };
+        if let Some(item) = rows.get(p.cursor) {
+            tx.scroll_into_view(format!("pick/{}", item.id));
+        }
+        true
+    }
+
+    pub(crate) fn picker_search_changed(&mut self) {
+        if let Overlay::Picker(p) = &mut self.overlay {
+            p.cursor = 0;
         }
     }
 

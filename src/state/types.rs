@@ -94,6 +94,17 @@ pub enum ConnectionStatus {
     Error,
 }
 
+impl ConnectionStatus {
+    pub fn word(self) -> &'static str {
+        match self {
+            Self::Connecting => "Connecting",
+            Self::Connected => "Connected",
+            Self::Closed => "Closed",
+            Self::Error => "Failed",
+        }
+    }
+}
+
 pub struct TerminalSession {
     pub id: Uuid,
     pub host_id: Option<Uuid>,

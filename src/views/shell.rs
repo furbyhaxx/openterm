@@ -26,6 +26,7 @@ pub fn view(s: &State, cx: &mut Cx<State>) -> El {
     let gate = super::lock::gate_screen(s, &ui);
     let locked = gate.is_some();
     let terminal = !locked && s.page().is_none() && s.active_session.is_some();
+    s.terminal_under_bars.set(terminal && !wide);
     let (content, bars) = match gate {
         Some(gate) => (gate, 0.0),
         None if wide => (wide_shell(s, cx, &ui), 0.0),
@@ -346,7 +347,7 @@ fn session_tabs(s: &State, ui: &Ui) -> El {
                         .center()
                         .label(format!("Close {}", sess.title))
                         .hover_fill(ui.surface_pressed)
-                        .on_press(move |s: &mut State| s.close_session(id))
+                        .on_press(move |s: &mut State| s.ask_close_session(id))
                         .child(icon_el(&icons::X, 15.0, ui.text_muted)),
                 ),
         );
@@ -399,8 +400,11 @@ fn session_tabs(s: &State, ui: &Ui) -> El {
         );
     }
     bar.child(
-        bar_button("ttab-new", &icons::PLUS, "New connection", false, ui)
-            .on_press(|s: &mut State| s.go_to_tab(MainTab::Connections)),
+        bar_button("ttab-search", &icons::SEARCH, "Search everything", false, ui).on_press(State::open_palette),
+    )
+    .child(
+        bar_button("ttab-new", &icons::PLUS, "Connect to a host", false, ui)
+            .on_press(State::open_host_palette),
     )
 }
 

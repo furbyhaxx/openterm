@@ -13,6 +13,7 @@ mod view_state;
 
 pub use fonts::register_fonts;
 pub use input::{on_ime, on_key_capture};
+pub use metrics::{MAX_FONT_SIZE, MIN_FONT_SIZE};
 pub use rows::resolve_color;
 pub use surface::build_terminal_surface;
 pub use view_state::TerminalViewState;

@@ -5,8 +5,12 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use hobel::biometrics::{BiometricAvailability, BiometricPromptSpec, BiometricResult};
-use hobel::{AppHandle, SharedContent, TextEdit, Tx};
+use hobel::system_ui::system_bars_appearance;
+use hobel::{
+    AppHandle, SharedContent, SystemBarIcons, SystemBarsAppearance, TextEdit, Tx,
+};
 use openterm_core::AppearanceMode;
+use uuid::Uuid;
 
 use super::overlays::Confirm;
 use super::State;
@@ -116,7 +120,6 @@ impl State {
         self.edits.sync_path = TextEdit::new(&self.vault.sync.remote_path);
         self.restore_staged_update();
         self.schedule_initial_update_check();
-        self.apply_system_bars(tx);
         tx.instant();
         if self.vault.settings.biometric_lock && lock_supported() {
             self.gate = VaultGate::Locked(None);
@@ -126,14 +129,18 @@ impl State {
         }
     }
 
-    /// Dark or light status-bar icons to match the app's appearance.
-    pub fn apply_system_bars(&self, tx: &mut Tx) {
+    /// Keeps the status-bar icons readable on what is behind them.
+    pub fn sync_system_bars(&self, tx: &mut Tx) {
         let icons = match self.vault.settings.appearance {
-            AppearanceMode::Light => hobel::SystemBarIcons::Dark,
-            AppearanceMode::Dark => hobel::SystemBarIcons::Light,
-            AppearanceMode::System => return,
+            _ if self.terminal_under_bars.get() => SystemBarIcons::Light,
+            AppearanceMode::Light => SystemBarIcons::Dark,
+            AppearanceMode::Dark => SystemBarIcons::Light,
+            AppearanceMode::System => SystemBarIcons::Auto,
         };
-        tx.set_system_bars_appearance(hobel::SystemBarsAppearance::both(icons));
+        let wanted = SystemBarsAppearance::both(icons);
+        if system_bars_appearance() != wanted {
+            tx.set_system_bars_appearance(wanted);
+        }
     }
 
     /// Asks before giving up on an unreadable vault. Its files stay on disk.
@@ -189,11 +196,59 @@ impl State {
 
     fn open_gate(&mut self, tx: &mut Tx) {
         self.gate = VaultGate::Open;
+        self.offer_last_terminals();
+        self.mention_new_version();
         for open in std::mem::take(&mut self.pending_open) {
             match open {
                 PendingOpen::Url(url) => self.handle_open_url(&url, tx),
                 PendingOpen::Share(content) => self.handle_received_share(content, tx),
             }
+        }
+    }
+
+    /// Android may end the app in the background; this brings back what was open.
+    fn offer_last_terminals(&mut self) {
+        let hosts: Vec<_> = std::mem::take(&mut self.local.open_hosts)
+            .into_iter()
+            .filter(|id| self.vault.hosts.iter().any(|h| h.id == *id))
+            .collect();
+        if hosts.is_empty() || !self.sessions.is_empty() {
+            return;
+        }
+        let text = match hosts.as_slice() {
+            [one] => format!("{} was open last time.", self.host_label(*one)),
+            many => format!("{} terminals were open last time.", many.len()),
+        };
+        self.notify_action(text, "Open again", move |s, tx| {
+            for id in &hosts {
+                s.connect_host(*id, tx);
+            }
+        });
+    }
+
+    fn host_label(&self, id: Uuid) -> &str {
+        self.vault
+            .hosts
+            .iter()
+            .find(|h| h.id == id)
+            .map_or("A terminal", |h| h.label.as_str())
+    }
+
+    /// After an update, says so once and offers the list of changes.
+    fn mention_new_version(&mut self) {
+        let version = env!("CARGO_PKG_VERSION");
+        if self.local.seen_version == version {
+            return;
+        }
+        if !self.vault.hosts.is_empty() {
+            let url = format!("https://github.com/{}/releases/tag/v{version}", crate::updater::DEFAULT_GITHUB_REPO);
+            self.notify_action(format!("OpenTerm was updated to {version}."), "What's new", move |_, tx| {
+                tx.open_url(&url).ok();
+            });
+        }
+        self.local.seen_version = version.into();
+        if let Some(storage) = &self.storage {
+            storage.save_local_state(&self.local);
         }
     }
 

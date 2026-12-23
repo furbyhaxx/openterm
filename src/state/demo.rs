@@ -40,6 +40,11 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
         sample(s);
         s.ask_start_fresh();
     }),
+    ("palette", |s| {
+        sample(s);
+        s.active_session = s.sessions.first().map(|x| x.id);
+        s.open_palette();
+    }),
     ("notices", |s| {
         sample(s);
         s.notify("Connect to a host first, then share the text again.");

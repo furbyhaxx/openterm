@@ -8,6 +8,7 @@ pub mod notify;
 pub mod overlays;
 pub mod pages;
 pub mod sftp_actions;
+pub mod shortcuts;
 pub mod ssh_actions;
 pub mod types;
 pub mod updater_actions;
@@ -82,6 +83,8 @@ pub struct State {
     pub toast: Option<String>,
     pub updater: UpdaterState,
     pub demo_scene: bool,
+    /// Set by the view: a phone's terminal, always dark, reaches under the status bar.
+    pub terminal_under_bars: std::cell::Cell<bool>,
     pub edits: FormEdits,
     /// The terminal keeps the soft keyboard up while this is true (its caret holds the IME).
     pub soft_keyboard: bool,
@@ -140,6 +143,7 @@ impl Default for State {
             toast: None,
             updater: UpdaterState::new(auto_update),
             demo_scene: false,
+            terminal_under_bars: std::cell::Cell::new(false),
             soft_keyboard: false,
             import_wizard: ImportWizard::default(),
             soft_keyboard_seen: false,
