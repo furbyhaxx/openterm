@@ -174,6 +174,7 @@ impl State {
     pub fn persist_vault(&mut self) {
         self.vault.updated_at = Utc::now();
         if let Some(storage) = &self.storage {
+            crate::app_shortcuts::refresh(&self.vault);
             storage.save(self.vault.clone());
         }
     }

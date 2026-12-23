@@ -24,8 +24,11 @@ fn describe(target: &QuickConnectTarget) -> String {
 }
 
 impl State {
-    pub fn handle_open_url(&mut self, url: &str, _tx: &mut Tx) {
+    pub fn handle_open_url(&mut self, url: &str, tx: &mut Tx) {
         if url.starts_with("openterm:") {
+            if !crate::app_shortcuts::handle(self, url, tx) {
+                self.notify_error("This OpenTerm link is invalid.");
+            }
             return;
         }
         let target = match parse_quick_connect(url) {

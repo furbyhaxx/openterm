@@ -1,3 +1,10 @@
+pub mod app_shortcuts;
+#[cfg(target_os = "linux")]
+mod local_shell;
+pub mod platform_events;
+pub mod session_service;
+#[cfg(target_os = "android")]
+mod session_service_jni;
 pub mod platform;
 pub mod state;
 pub mod storage;
