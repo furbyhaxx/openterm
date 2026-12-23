@@ -1,3 +1,5 @@
+use std::time::{Duration, Instant};
+
 use hobel::Tx;
 
 use crate::updater::{
@@ -7,6 +9,9 @@ use crate::updater::{
 };
 
 use super::State;
+
+/// How often the download's progress reaches the screen.
+const PROGRESS_EVERY: Duration = Duration::from_millis(250);
 
 impl State {
     pub fn restore_staged_update(&mut self) {
@@ -33,6 +38,7 @@ impl State {
             return;
         };
         self.updater.status = UpdateStatus::Checking;
+        self.updater.progress = None;
         let skipped = if manual {
             None
         } else {
@@ -45,15 +51,29 @@ impl State {
                     if skipped.as_deref() != Some(rel.version.as_str()) =>
                 {
                     let version = rel.version.clone();
+                    let total = rel.asset_size;
                     let h = handle.clone();
                     h.update_if(move |s, _| {
                         s.updater.status = UpdateStatus::Downloading { version };
+                        s.updater.progress = Some((0, total));
                         true
                     });
-                    match download_and_stage(&rel) {
+                    let mut last = Instant::now();
+                    let reporter = handle.clone();
+                    let downloaded = download_and_stage(&rel, move |got| {
+                        if last.elapsed() >= PROGRESS_EVERY {
+                            last = Instant::now();
+                            reporter.update_if(move |s, _| {
+                                s.updater.progress = Some((got, total));
+                                true
+                            });
+                        }
+                    });
+                    match downloaded {
                         Ok(path) => {
                             let path_str = path.to_string_lossy().into_owned();
                             handle.update_if(move |s, _| {
+                                s.updater.progress = None;
                                 s.updater.status = UpdateStatus::Ready {
                                     version: rel.version.clone(),
                                 };
@@ -67,6 +87,7 @@ impl State {
                         }
                         Err(err) => {
                             handle.update_if(move |s, _| {
+                                s.updater.progress = None;
                                 s.updater.status = UpdateStatus::Failed(err);
                                 true
                             });
@@ -76,9 +97,6 @@ impl State {
                 Ok(ReleaseCheck::Available(_) | ReleaseCheck::UpToDate) => {
                     handle.update_if(move |s, _| {
                         s.updater.status = UpdateStatus::UpToDate;
-                        if manual {
-                            s.toast = Some("OpenTerm is up to date.".into());
-                        }
                         true
                     });
                 }
@@ -91,9 +109,6 @@ impl State {
                 Err(err) => {
                     handle.update_if(move |s, _| {
                         s.updater.status = UpdateStatus::Failed(err);
-                        if manual {
-                            s.toast = Some("Update check failed.".into());
-                        }
                         true
                     });
                 }
@@ -109,20 +124,25 @@ impl State {
         };
         match apply_staged_update(&staged.path) {
             Ok(ApplyOutcome::LaunchedInstaller) => {
-                self.toast = Some("Opening Android installer...".into());
+                self.notify("Opening the Android installer.");
             }
             Ok(ApplyOutcome::ReplacedBinary) => {
                 self.updater.staged = None;
-                self.toast = Some("Updated! Restart OpenTerm to apply.".into());
+                self.updater.status = UpdateStatus::Installed {
+                    version: staged.release.version,
+                };
+                self.notify_success("OpenTerm was updated. Restart it to use the new version.");
             }
             Ok(ApplyOutcome::PermissionNeeded) => {
                 if let Some(s) = &mut self.updater.staged {
                     s.permission_needed = true;
                 }
-                self.toast = Some("Enable 'Install unknown apps', then tap Update again.".into());
+                self.notify_error(
+                    "Android needs your OK first. Allow installs from OpenTerm in its settings, then tap Update again.",
+                );
             }
             Err(err) => {
-                self.toast = Some(format!("Update failed: {err}"));
+                self.notify_error(format!("The update could not be installed: {err}"));
             }
         }
     }
@@ -155,8 +175,7 @@ impl State {
         let Some(handle) = self.handle.clone() else {
             return;
         };
-        hobel::task::spawn("update-check-init", move || {
-            std::thread::sleep(std::time::Duration::from_secs(3));
+        hobel::task::spawn_after("update-check-init", Duration::from_secs(3), move || {
             handle.update_if(|st, tx| {
                 st.check_for_updates(false, tx);
                 true

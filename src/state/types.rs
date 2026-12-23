@@ -15,7 +15,6 @@ use hobel::TextEdit;
 use super::zellij_actions::ZellijLink;
 use crate::terminal_view::TerminalViewState;
 use crate::views::joystick::Stick;
-use crate::views::keyboard_settings::KeyboardEditor;
 
 mod key_input;
 pub use key_input::*;
@@ -24,8 +23,6 @@ pub use key_input::*;
 pub struct FormEdits {
     pub quick_connect: TextEdit,
     pub lan_prefix: TextEdit,
-    pub sync_path: TextEdit,
-    pub sync_pass: TextEdit,
     pub zellij_new_name: TextEdit,
     pub zellij_rename: TextEdit,
     pub term_search: TextEdit,
@@ -44,7 +41,6 @@ pub struct FormEdits {
     pub he_sftp_path: TextEdit,
     pub he_tags: TextEdit,
     pub he_zellij_session: TextEdit,
-    pub kb_editor: KeyboardEditor,
     pub password_prompt: TextEdit,
 }
 use uuid::Uuid;
@@ -298,16 +294,6 @@ impl Default for HostEditorDraft {
         }
     }
 }
-
-#[derive(Clone, Debug)]
-#[derive(Default)]
-pub struct SyncDraft {
-    pub open: bool,
-    pub passphrase: String,
-    pub status: String,
-    pub busy: bool,
-}
-
 
 pub fn make_known_host(info: &HostKeyPromptInfo) -> KnownHostEntry {
     let pattern = if info.port == 22 {

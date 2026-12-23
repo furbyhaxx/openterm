@@ -1,0 +1,32 @@
+//! The parts the connection dialogs share: the dimmed backdrop and the dialog card.
+
+use hobel::{col, el, El};
+
+use crate::theme::Ui;
+
+/// Dims the screen and centres `inner`; the dialog sits above the soft keyboard because the
+/// frame reserves its height.
+pub(super) fn scrim(inner: El, ui: &Ui) -> El {
+    el().key("modal-backdrop")
+        .absolute(0.0, 0.0)
+        .w_full()
+        .h_full()
+        .fill(ui.scrim)
+        .center()
+        .padding(16.0)
+        .child(inner)
+}
+
+/// The card of a dialog: a surface with a title area and room for content.
+pub(super) fn card(key: &'static str, label: &'static str, ui: &Ui) -> El {
+    col()
+        .key(key)
+        .w_full()
+        .max_w(440.0)
+        .padding(20.0)
+        .radius(18.0)
+        .fill(ui.surface)
+        .gap(14.0)
+        .role("dialog")
+        .label(label)
+}

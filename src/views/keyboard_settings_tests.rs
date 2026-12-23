@@ -1,20 +1,30 @@
-use hobel::test::TestApp;
+use hobel::test::{By, TestApp};
+use openterm_core::{BarKey, KeyGroup, KeyPreset};
 use openterm_ssh::SshCommand;
 use tokio::sync::mpsc;
 
 use super::*;
 use crate::state::demo::apply_scene;
+use crate::state::pages::{Page, SettingsPage};
 
 /// Settings on a window tall enough to show the whole page, so every control can be tapped.
 fn settings_app() -> TestApp<State> {
     let mut state = State { demo_scene: true, ..State::default() };
-    apply_scene(&mut state, "settings");
+    apply_scene(&mut state, "settings-keyboard");
+    state.vault.settings.keyboard.joystick_enabled = true;
     state.active_session = None;
     state.main_tab = MainTab::Settings;
     let mut app = TestApp::new((390.0, 4200.0), state, crate::views::view);
     app.runtime_mut().set_touch_controls(true);
     app.settle();
     app
+}
+
+fn pick(app: &mut TestApp<State>, row: &str, i: usize) {
+    let parent = app.key(row);
+    let segment = format!("segment{i}");
+    app.click(By::key(&segment).within(&parent));
+    app.settle();
 }
 
 fn open_editor() -> TestApp<State> {
@@ -32,11 +42,11 @@ fn bar(app: &TestApp<State>) -> Vec<BarKey> {
 fn customize_page_opens_from_the_settings_card_and_closes_again() {
     let mut app = settings_app();
     app.tap_key("kb-customize");
-    assert!(app.state().edits.kb_editor.open);
+    assert_eq!(app.state().page(), Some(Page::Settings(SettingsPage::KeyBar)));
     app.settle();
-    assert!(app.find_key("kb-back").is_some());
-    app.tap_key("kb-back");
-    assert!(!app.state().edits.kb_editor.open);
+    assert!(app.find_key("page-back").is_some());
+    app.tap_key("page-back");
+    assert_eq!(app.state().page(), Some(Page::Settings(SettingsPage::Keyboard)));
     app.settle();
     assert!(app.find_key("kb-customize").is_some());
 }
@@ -123,7 +133,7 @@ fn a_custom_macro_key_is_added_with_its_label_and_text() {
         bar(&app).last(),
         Some(&BarKey::Macro { label: "gs".into(), text: "git status\\r".into() })
     );
-    assert!(app.state().edits.kb_editor.text.text.is_empty(), "the form clears for the next key");
+    assert!(app.state().settings_ui.keyboard.text.text.is_empty(), "the form clears for the next key");
     assert!(app.find_key("kb-row/0").is_some());
 }
 
@@ -133,7 +143,8 @@ fn an_empty_macro_is_refused() {
     let before = bar(&app);
     app.tap_key("kb-macro-add");
     assert_eq!(bar(&app), before);
-    assert!(app.state().toast.is_some());
+    assert!(app.state().settings_ui.keyboard.error.is_some());
+    assert!(app.find_text("Type the text to send.").is_some());
 }
 
 #[test]
@@ -155,7 +166,7 @@ fn a_custom_layout_shows_up_on_the_terminal_bar_and_sends_its_bytes() {
     app.runtime_mut().update(|s, _| {
         s.sessions[0].cmd_tx = Some(tx);
         s.active_session = Some(sid);
-        s.edits.kb_editor.open = false;
+        s.pages.clear();
     });
     app.settle();
     assert_eq!(bar(&app).len(), 1, "{:?}", bar(&app));
@@ -172,9 +183,8 @@ fn a_custom_layout_shows_up_on_the_terminal_bar_and_sends_its_bytes() {
 #[test]
 fn joystick_settings_change_the_saved_values() {
     let mut app = settings_app();
-    app.tap_key("joy-size/160");
-    app.tap_key("joy-tap/Tab");
-    app.settle();
+    pick(&mut app, "joy-size", 2);
+    pick(&mut app, "joy-tap", 1);
     let kb = &app.state().vault.settings.keyboard;
     assert_eq!(kb.joystick_size, 160);
     assert_eq!(kb.joystick_tap, JoystickTap::Tab);

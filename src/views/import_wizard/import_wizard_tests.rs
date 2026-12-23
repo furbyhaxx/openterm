@@ -29,7 +29,7 @@ fn to_review(state: &mut State) {
 
 /// Asserts the screen has no unnamed controls and no touch target under 44 pt.
 fn assert_accessible(app: &TestApp<State>, what: &str) {
-    let issues = app.a11y_issues();
+    let issues = crate::views::settings::tests::usable_issues(app);
     assert!(issues.is_empty(), "{what}: {issues:#?}");
 }
 
@@ -202,8 +202,7 @@ fn every_step_renders_and_is_accessible() {
 fn wizard_stays_a_readable_column_on_a_tablet() {
     let mut app = TestApp::tablet(state_at_select(discovery()), crate::views::view);
     app.settle();
-    let own: Vec<_> = app
-        .a11y_issues()
+    let own: Vec<_> = crate::views::settings::tests::usable_issues(&app)
         .into_iter()
         .filter(|i| i.key.as_deref().is_some_and(|k| k.starts_with("iw-") || k.starts_with("import-wizard")))
         .collect();
@@ -221,8 +220,12 @@ fn wizard_stays_a_readable_column_on_a_tablet() {
 fn settings_sync_section_leads_to_the_wizard_and_back_returns() {
     let mut state = fresh_state();
     state.main_tab = crate::state::MainTab::Settings;
-    let mut app = phone(state);
-    assert_accessible_in(&app, "sync-", "sync section");
+    let mut app = TestApp::new((390.0, 5200.0), state, crate::views::view);
+    app.runtime_mut().set_touch_controls(true);
+    app.settle();
+    app.tap_key("settings-section/Backup");
+    app.settle();
+    assert_accessible_in(&app, "sync-", "backup section");
 
     app.tap_key("sync-import-server");
     app.settle();
@@ -232,13 +235,12 @@ fn settings_sync_section_leads_to_the_wizard_and_back_returns() {
     app.tap_key("iw-back");
     app.settle();
     assert!(!app.state().import_wizard_open());
-    assert!(app.find_key("sync-import-server").is_some(), "back returns to Settings");
+    assert!(app.find_key("sync-import-server").is_some(), "back returns to the backup section");
 }
 
 /// Like [`assert_accessible`], limited to controls whose key starts with `prefix`.
 fn assert_accessible_in(app: &TestApp<State>, prefix: &str, what: &str) {
-    let own: Vec<_> = app
-        .a11y_issues()
+    let own: Vec<_> = crate::views::settings::tests::usable_issues(app)
         .into_iter()
         .filter(|i| i.key.as_deref().is_some_and(|k| k.starts_with(prefix)))
         .collect();

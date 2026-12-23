@@ -5,6 +5,10 @@ use openterm_zellij::{ZellijInputMode, ZellijPane, ZellijSession, ZellijTab};
 use uuid::Uuid;
 
 use super::overlays::Prompt;
+
+mod settings;
+pub(crate) mod wizard;
+
 use super::types::{ConnectionStatus, MainTab, SftpTab, TerminalSession, VaultSection};
 use super::{State, VaultGate};
 
@@ -24,6 +28,31 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
     ("connections", |s| tab(s, MainTab::Connections)),
     ("sftp", |s| tab(s, MainTab::Sftp)),
     ("settings", |s| tab(s, MainTab::Settings)),
+    ("settings-appearance", settings::appearance),
+    ("settings-terminal", settings::terminal),
+    ("settings-keyboard", settings::keyboard),
+    ("settings-security", settings::security),
+    ("settings-sync-unset", settings::sync_unset),
+    ("settings-sync-ready", settings::sync_ready),
+    ("settings-sync-failed", settings::sync_failed),
+    ("settings-backup", settings::backup),
+    ("wizard-connect", wizard::connect),
+    ("wizard-failed", wizard::connect_failed),
+    ("wizard-select", wizard::select),
+    ("wizard-review", wizard::review),
+    ("wizard-done", wizard::done),
+    ("settings-about", settings::about),
+    ("settings-about-update", settings::about_update),
+    ("settings-about-ready", settings::about_ready),
+    ("settings-themes", settings::themes),
+    ("settings-key-bar", settings::key_bar),
+    ("backup-export", settings::backup_export),
+    ("backup-import", settings::backup_import),
+    ("host-key-new", settings::host_key_new),
+    ("host-key-changed", settings::host_key_changed),
+    ("password-prompt", settings::password_prompt),
+    ("password-retry", settings::password_retry),
+    ("update-banner", settings::update_banner),
     ("keychain", |s| section(s, VaultSection::Keychain)),
     ("keychain-empty", library_demo::keychain_empty),
     ("key-detail", library_demo::key_detail),

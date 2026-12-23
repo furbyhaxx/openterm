@@ -5,7 +5,7 @@ use chrono::Utc;
 use hobel::Tx;
 use openterm_core::{parse_quick_connect, Host, PortForwardRule, ZellijPolicy};
 use openterm_ssh::{
-    connect_and_run_pty, scan_subnet_ssh, spawn_port_forward, sync_vault_over_ssh, HostKeyVerdict,
+    connect_and_run_pty, scan_subnet_ssh, spawn_port_forward, HostKeyVerdict,
     SshAuthMethod, SshCommand, SshConnectSpec, SshEvent,
 };
 use openterm_term::TermEvent;
@@ -583,61 +583,6 @@ impl State {
             f.active = false;
             f.status = "Stopped".into();
         }
-    }
-
-    pub fn run_ssh_sync(&mut self) {
-        let Some(remote_id) = self.vault.sync.remote_host_id else {
-            self.sync_draft.status = "Select an SSH host for sync first.".into();
-            return;
-        };
-        let Some(host) = self.vault.hosts.iter().find(|h| h.id == remote_id).cloned() else {
-            self.sync_draft.status = "Configured sync host no longer exists.".into();
-            return;
-        };
-        if self.sync_draft.passphrase.trim().is_empty() {
-            self.sync_draft.status = "Enter a vault encryption passphrase.".into();
-            return;
-        }
-        let (Some(rt), Some(handle)) = (self.rt.clone(), self.handle.clone()) else {
-            return;
-        };
-        let passphrase = self.sync_draft.passphrase.clone();
-        crate::platform::store_sync_passphrase(&passphrase);
-        let remote_path = self.vault.sync.remote_path.clone();
-        let include_secrets = self.vault.sync.sync_keys_and_passwords;
-        let local_snapshot = self.vault.clone();
-        let spec = self.build_connect_spec(&host, 80, 24);
-        self.sync_draft.busy = true;
-        self.sync_draft.status = format!("Syncing via {}...", host.label);
-        rt.spawn(async move {
-            let res = sync_vault_over_ssh(
-                &spec,
-                &remote_path,
-                &local_snapshot,
-                &passphrase,
-                include_secrets,
-            )
-            .await;
-            handle.update_if(move |state, _| {
-                state.sync_draft.busy = false;
-                match res {
-                    Ok(outcome) => {
-                        state.vault = outcome.merged;
-                        state.persist_vault();
-                        state.sync_draft.status = format!(
-                            "Synced {} (+{} hosts, {} updated)",
-                            outcome.remote_path,
-                            outcome.report.hosts_added,
-                            outcome.report.hosts_updated
-                        );
-                    }
-                    Err(e) => {
-                        state.sync_draft.status = format!("Sync failed: {e}");
-                    }
-                }
-                true
-            });
-        });
     }
 
     pub fn scan_lan_ssh(&mut self, prefix: String) {

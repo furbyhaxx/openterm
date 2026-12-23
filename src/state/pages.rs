@@ -26,8 +26,10 @@ pub enum Page {
     ImportWizard,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+/// A section of the settings, or a page that opens from one.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum SettingsPage {
+    #[default]
     Appearance,
     Terminal,
     Keyboard,
@@ -35,6 +37,10 @@ pub enum SettingsPage {
     Sync,
     Backup,
     About,
+    TerminalThemes,
+    KeyBar,
+    ExportBackup,
+    ImportBackup,
 }
 
 impl State {

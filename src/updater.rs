@@ -48,6 +48,8 @@ pub enum UpdateStatus {
     Downloading { version: String },
     Ready { version: String },
     NoCompatibleBuild { version: String },
+    /// The new program file is in place; it runs after a restart.
+    Installed { version: String },
     Failed(String),
 }
 
@@ -65,6 +67,8 @@ pub struct UpdaterState {
     pub staged: Option<StagedUpdate>,
     pub skipped_version: Option<String>,
     pub next_check_at: Option<f64>,
+    /// Bytes downloaded so far and the size of the file, while a download runs.
+    pub progress: Option<(u64, u64)>,
 }
 
 impl UpdaterState {
@@ -339,7 +343,8 @@ pub fn discard_staged(staged_path: &str) {
     }
 }
 
-pub fn download_and_stage(release: &ReleaseInfo) -> Result<PathBuf, String> {
+/// Downloads the release into the cache and checks it. `progress` gets the bytes read so far.
+pub fn download_and_stage(release: &ReleaseInfo, mut progress: impl FnMut(u64)) -> Result<PathBuf, String> {
     endpoint::resolve()?.check_download_url(&release.download_url)?;
     let dir = update_cache_dir()?;
     let safe_name: String = release
@@ -369,6 +374,7 @@ pub fn download_and_stage(release: &ReleaseInfo) -> Result<PathBuf, String> {
         hasher.update(&buf[..n]);
         file.write_all(&buf[..n]).map_err(|e| e.to_string())?;
         total += n as u64;
+        progress(total);
     }
     drop(file);
 

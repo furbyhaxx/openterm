@@ -1,3 +1,4 @@
+pub mod backup_actions;
 pub mod demo;
 pub mod host_actions;
 pub mod import_wizard;
@@ -8,9 +9,11 @@ pub mod lifecycle;
 pub mod notify;
 pub mod overlays;
 pub mod pages;
+pub mod settings_ui;
 pub mod sftp_actions;
 pub mod shortcuts;
 pub mod ssh_actions;
+pub mod sync_actions;
 pub mod types;
 pub mod updater_actions;
 pub mod zellij_actions;
@@ -74,7 +77,7 @@ pub struct State {
     /// Never persisted unless the user ticked "save".
     pub session_passwords: HashMap<Uuid, String>,
     pub library: LibraryUi,
-    pub sync_draft: SyncDraft,
+    pub settings_ui: settings_ui::SettingsUi,
     pub zellij_picker_open: bool,
     pub zellij_dialog: Option<zellij_actions::ZellijDialog>,
     pub lan_prefix: String,
@@ -132,7 +135,7 @@ impl Default for State {
             submitted_password: None,
             session_passwords: HashMap::new(),
             library: LibraryUi::default(),
-            sync_draft: SyncDraft::default(),
+            settings_ui: settings_ui::SettingsUi::default(),
             zellij_picker_open: false,
             zellij_dialog: None,
             lan_prefix: "10.0.55".into(),
@@ -147,7 +150,6 @@ impl Default for State {
             soft_keyboard_seen: false,
             edits: FormEdits {
                 lan_prefix: hobel::TextEdit::new("10.0.55"),
-                sync_path: hobel::TextEdit::new(".config/openterm/vault.openterm.enc"),
                 zellij_new_name: hobel::TextEdit::new("main"),
                 ..FormEdits::default()
             },
