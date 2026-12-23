@@ -11,9 +11,9 @@ Screens as functions of `&State`. `shell.rs` picks phone (bottom tabs) or wide (
 
 - Colours come from `Ui`/`Palette` (`../theme.rs`). No hex here except terminal themes.
 - Don't build a new dialog; use the overlays of `../state/overlays.rs`.
-- Every element that can change between frames gets a `.key`; scroll position and focus hang on the path. `overlays::mount` keeps `overlay-anchor` mounted because Hobel otherwise re-roots the view and every list jumps to the top.
+- Every element that can change between frames gets a `.key`; scroll position and focus hang on the path.
 - Hobel elements do not shrink by default; `.shrink()` turns shrinking on.
 - A modal takes input only inside its own card: what scrolls must be inside `modals::frame::card`.
-- A focused text field opens the soft keyboard. On touch give the first focus to something else (`ui.touch`).
+- A focused text field opens the soft keyboard. A dialog opened by touch passes over its fields unless one has `.autofocus()`; ask for that only where typing is the point.
 - Low screens: a phone held sideways is about 390 points high. `Ui::tight` drops bars around the terminal there.
 - Changed what a screen shows -> look at it in both themes, phone and wide, before calling it done.

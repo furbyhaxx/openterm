@@ -171,8 +171,6 @@ pub struct TerminalViewState {
     pub size: (f32, f32),
     pub rows: RefCell<RowCache>,
     pub pty_size: PtySize,
-    /// Whether a real keyboard was attached when the grid was last built.
-    pub hardware_keyboard: Cell<bool>,
     /// The choice a tap on a link opened.
     pub link_menu: Option<LinkMenu>,
     /// The link under the mouse pointer.
@@ -218,7 +216,6 @@ impl Default for TerminalViewState {
             size: (0.0, 0.0),
             rows: RefCell::default(),
             pty_size: PtySize::Told,
-            hardware_keyboard: Cell::new(false),
             link_menu: None,
             hover: None,
             link_key: false,

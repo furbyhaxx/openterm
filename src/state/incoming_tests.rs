@@ -1,7 +1,6 @@
 use hobel::Tx;
 use openterm_core::Host;
 
-use super::shared_name;
 use crate::state::overlays::Overlay;
 use crate::state::{Page, State};
 
@@ -41,12 +40,4 @@ fn a_shared_private_key_can_go_to_the_keychain_without_a_connection() {
     s.overlay_action(0, &mut Tx::default());
     assert_eq!(s.page(), Some(Page::KeyEditor));
     assert_eq!(s.library.keys.editor.label.text, "work");
-}
-
-#[test]
-fn a_shared_file_named_by_a_number_gets_a_name_from_its_type() {
-    assert_eq!(shared_name("notes.md", Some("text/plain")), "notes.md");
-    assert_eq!(shared_name("19", Some("image/png")), "shared.png");
-    assert_eq!(shared_name("19", Some("application/octet-stream")), "shared.bin");
-    assert_eq!(shared_name("", None), "shared.bin");
 }

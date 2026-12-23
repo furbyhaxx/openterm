@@ -49,9 +49,9 @@ openterm-core.workspace = true
 openterm-zellij.workspace = true
 openterm-term.workspace = true
 openterm-ssh.workspace = true
-hobel = { git = "https://git.viitrium.io/nukular/hobel.git", rev = "b303fb00bda96b6d9b5d9e706bab6894236d3969", features = ["native-file-dialog"] }
-hobel-kit = { git = "https://git.viitrium.io/nukular/hobel.git", rev = "b303fb00bda96b6d9b5d9e706bab6894236d3969" }
-hobel-icons = { git = "https://git.viitrium.io/nukular/hobel.git", rev = "b303fb00bda96b6d9b5d9e706bab6894236d3969" }
+hobel = { git = "https://git.viitrium.io/nukular/hobel.git", rev = "74eed2dbdeb9e1886c86c2745fd9ac3c317f5598", features = ["native-file-dialog"] }
+hobel-kit = { git = "https://git.viitrium.io/nukular/hobel.git", rev = "74eed2dbdeb9e1886c86c2745fd9ac3c317f5598" }
+hobel-icons = { git = "https://git.viitrium.io/nukular/hobel.git", rev = "74eed2dbdeb9e1886c86c2745fd9ac3c317f5598" }
 serde.workspace = true
 serde_json.workspace = true
 sha2.workspace = true
@@ -72,16 +72,16 @@ jni = "0.22.4"
 
 # Cargo does not inherit [patch.crates-io] from dependencies; match Hobel's root Cargo.toml.
 [patch.crates-io]
-wgpu-hal = { git = "https://git.viitrium.io/nukular/hobel.git", rev = "b303fb00bda96b6d9b5d9e706bab6894236d3969" }
-naga = { git = "https://git.viitrium.io/nukular/hobel.git", rev = "b303fb00bda96b6d9b5d9e706bab6894236d3969" }
-winit = { git = "https://git.viitrium.io/nukular/hobel.git", rev = "b303fb00bda96b6d9b5d9e706bab6894236d3969" }
-sctk-adwaita = { git = "https://git.viitrium.io/nukular/hobel.git", rev = "b303fb00bda96b6d9b5d9e706bab6894236d3969" }
-parley_engine = { git = "https://git.viitrium.io/nukular/hobel.git", rev = "b303fb00bda96b6d9b5d9e706bab6894236d3969" }
-accesskit_windows = { git = "https://git.viitrium.io/nukular/hobel.git", rev = "b303fb00bda96b6d9b5d9e706bab6894236d3969" }
-accesskit_atspi_common = { git = "https://git.viitrium.io/nukular/hobel.git", rev = "b303fb00bda96b6d9b5d9e706bab6894236d3969" }
-accesskit_unix = { git = "https://git.viitrium.io/nukular/hobel.git", rev = "b303fb00bda96b6d9b5d9e706bab6894236d3969" }
-accesskit_macos = { git = "https://git.viitrium.io/nukular/hobel.git", rev = "b303fb00bda96b6d9b5d9e706bab6894236d3969" }
-accesskit_android = { git = "https://git.viitrium.io/nukular/hobel.git", rev = "b303fb00bda96b6d9b5d9e706bab6894236d3969" }
+wgpu-hal = { git = "https://git.viitrium.io/nukular/hobel.git", rev = "74eed2dbdeb9e1886c86c2745fd9ac3c317f5598" }
+naga = { git = "https://git.viitrium.io/nukular/hobel.git", rev = "74eed2dbdeb9e1886c86c2745fd9ac3c317f5598" }
+winit = { git = "https://git.viitrium.io/nukular/hobel.git", rev = "74eed2dbdeb9e1886c86c2745fd9ac3c317f5598" }
+sctk-adwaita = { git = "https://git.viitrium.io/nukular/hobel.git", rev = "74eed2dbdeb9e1886c86c2745fd9ac3c317f5598" }
+parley_engine = { git = "https://git.viitrium.io/nukular/hobel.git", rev = "74eed2dbdeb9e1886c86c2745fd9ac3c317f5598" }
+accesskit_windows = { git = "https://git.viitrium.io/nukular/hobel.git", rev = "74eed2dbdeb9e1886c86c2745fd9ac3c317f5598" }
+accesskit_atspi_common = { git = "https://git.viitrium.io/nukular/hobel.git", rev = "74eed2dbdeb9e1886c86c2745fd9ac3c317f5598" }
+accesskit_unix = { git = "https://git.viitrium.io/nukular/hobel.git", rev = "74eed2dbdeb9e1886c86c2745fd9ac3c317f5598" }
+accesskit_macos = { git = "https://git.viitrium.io/nukular/hobel.git", rev = "74eed2dbdeb9e1886c86c2745fd9ac3c317f5598" }
+accesskit_android = { git = "https://git.viitrium.io/nukular/hobel.git", rev = "74eed2dbdeb9e1886c86c2745fd9ac3c317f5598" }
 
 [profile.dev]
 opt-level = 0

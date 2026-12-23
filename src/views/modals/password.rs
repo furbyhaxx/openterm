@@ -55,6 +55,7 @@ pub fn password_modal(s: &State, pw: &PendingPasswordPrompt, ui: &Ui) -> El {
             &mut st.edits.password_prompt
         })
         .secret(|st| &mut st.edits.password_prompt)
+        .autofocus()
         .input(|i| {
             i.autofill(Autofill::CurrentPassword)
                 .on_submit(|st: &mut State, _| st.resolve_password_prompt(true))

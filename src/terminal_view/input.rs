@@ -24,28 +24,21 @@ pub fn send_input(sess: &mut TerminalSession, bytes: Vec<u8>) {
 }
 
 /// Window-wide keymap hook: while a terminal shows, keys belong to it, also after a click on one
-/// of the buttons around it. Text fields and whatever covers the terminal keep theirs.
+/// of the buttons around it. Text fields and whatever covers the terminal keep theirs, and
+/// Android's Back, which arrives as Escape, stays the app's.
 pub fn on_key_capture(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
     let covered = s.overlay.is_open()
         || s.page().is_some()
         || s.host_key_prompt.is_some()
         || s.password_prompt.is_some()
         || s.library.snippets.prompt.is_some();
-    if covered || tx.text_focused() {
+    if covered || tx.text_focused() || tx.key_from_back() {
         return false;
     }
     let Some(sess) = s.active_session_ref() else {
         return false;
     };
     let id = sess.id;
-    if cfg!(target_os = "android") && ev.key == Key::Escape && !s.soft_keyboard {
-        // Android's Back arrives as Escape too. Only a full-screen program, such as vim, has more
-        // use for the Escape of a real keyboard than the user has for Back.
-        let for_program = sess.view.hardware_keyboard.get() && sess.term.alt_screen();
-        if !for_program {
-            return false;
-        }
-    }
     if gestures::clipboard_chord(ev, 'c') {
         gestures::copy_selection(s, id, tx);
         return true;

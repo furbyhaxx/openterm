@@ -28,6 +28,8 @@ While you read further up, the view stays where it is. A button shows how many n
 | Ctrl+Shift+C, Ctrl+Shift+V | Copy, paste |
 | Ctrl+wheel | Change the text size |
 
+With a keyboard on an Android device, **Esc** goes to the program, as in `vim`. Back leaves the terminal.
+
 All shortcuts are in [Keyboard shortcuts](shortcuts.md).
 
 ## When the connection drops

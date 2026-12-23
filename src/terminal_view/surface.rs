@@ -42,7 +42,6 @@ pub fn build_terminal_surface(sess: &TerminalSession, state: &State, cx: &Cx<Sta
     let keyboard = state.soft_keyboard && state.active_session == Some(sess_id);
     let keyboard_up = cx.keyboard_inset() > 0.0;
     let touch_ui = cx.touch_controls();
-    sess.view.hardware_keyboard.set(cx.has_hardware_keyboard());
     let p = palette(settings.appearance, cx.system_dark());
 
     let paint = Paint { theme, metrics };

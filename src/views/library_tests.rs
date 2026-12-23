@@ -99,7 +99,6 @@ fn a_snippet_with_a_variable_asks_for_it_and_types_into_the_chosen_terminal() {
     let mut app = TestApp::phone(state, crate::views::view);
     app.settle();
 
-    app.tap_key("snip-var/0");
     app.type_text("nginx");
     app.tap_key("snippet-prompt-run");
     app.settle();

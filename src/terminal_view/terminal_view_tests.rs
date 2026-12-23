@@ -107,6 +107,17 @@ fn typing_reaches_the_terminal_after_a_click_on_a_button_around_it() {
 }
 
 #[test]
+fn escape_belongs_to_the_program_and_back_to_the_app() {
+    let mut rig = rig();
+    rig.app.settle();
+    rig.drain();
+    rig.app.press_key(Key::Escape);
+    assert_eq!(rig.drain().0, b"\x1b", "also at a plain prompt, where it clears or edits the line");
+    rig.app.press_back();
+    assert!(rig.drain().0.is_empty());
+}
+
+#[test]
 fn closing_the_keyboard_drops_the_caret() {
     let mut rig = rig();
     let (x, y) = rig.grid_center();

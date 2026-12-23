@@ -23,19 +23,6 @@ fn describe(target: &QuickConnectTarget) -> String {
     }
 }
 
-/// Android may hand over the number of a file in its media store where the name belongs.
-fn shared_name(name: &str, mime: Option<&str>) -> String {
-    if name.chars().any(|c| !c.is_ascii_digit()) {
-        return name.to_owned();
-    }
-    let extension = match mime.and_then(|m| m.split_once('/')) {
-        Some(("text", "plain")) => "txt",
-        Some((_, kind)) if kind.len() <= 4 && kind.chars().all(|c| c.is_ascii_alphanumeric()) => kind,
-        _ => "bin",
-    };
-    format!("shared.{extension}")
-}
-
 impl State {
     pub fn handle_open_url(&mut self, url: &str, tx: &mut Tx) {
         if url.starts_with("openterm:") {
@@ -71,7 +58,7 @@ impl State {
         if let Some(text) = shared.text() {
             self.offer_shared_text(text.to_owned());
         } else if let Some(file) = shared.files().first() {
-            let name = shared_name(file.name(), shared.mime());
+            let name = file.name().to_owned();
             match file.read_bytes() {
                 Ok(bytes) => self.offer_shared_file(name, bytes.into()),
                 Err(e) => self.notify_error(format!("The shared file can't be read: {e}")),

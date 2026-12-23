@@ -11,17 +11,15 @@ pub fn snippet_prompt_modal(prompt: &SnippetPrompt, ui: &Ui) -> El {
     let verb = prompt.mode.verb();
     let mut fields = col().w_full().gap(12.0);
     for (i, (name, edit)) in prompt.vars.iter().zip(&prompt.inputs).enumerate() {
-        fields = fields.child(
-            form_field(format!("snip-var/{i}"), name.clone(), edit, ui, move |s| {
-                let ui = &mut s.library.snippets;
-                match ui.prompt.as_mut().and_then(|p| p.inputs.get_mut(i)) {
-                    Some(input) => input,
-                    None => &mut ui.spare,
-                }
-            })
-            .input(|input| input.on_submit(|s: &mut State, _| s.submit_snippet_prompt()))
-            .build(),
-        );
+        let field = form_field(format!("snip-var/{i}"), name.clone(), edit, ui, move |s| {
+            let ui = &mut s.library.snippets;
+            match ui.prompt.as_mut().and_then(|p| p.inputs.get_mut(i)) {
+                Some(input) => input,
+                None => &mut ui.spare,
+            }
+        })
+        .input(|input| input.on_submit(|s: &mut State, _| s.submit_snippet_prompt()));
+        fields = fields.child(if i == 0 { field.autofocus() } else { field }.build());
     }
     scrim(
         card("snippet-prompt", format!("{verb} {}", prompt.label), ui)
