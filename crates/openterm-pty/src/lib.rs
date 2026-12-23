@@ -168,20 +168,22 @@ async fn drive(
         return Ok(("closed".into(), true));
     };
     // The process can exit before Tokio delivers the final readable edge.
-    while !eof {
-        match read_output(terminal.get_ref(), &mut buf) {
-            Ok(0) => break,
-            Ok(n) => {
-                if events
-                    .send(SshEvent::Data(buf[..n].to_vec()))
-                    .await
-                    .is_err()
-                {
-                    break;
+    if !eof {
+        loop {
+            match read_output(terminal.get_ref(), &mut buf) {
+                Ok(0) => break,
+                Ok(n) => {
+                    if events
+                        .send(SshEvent::Data(buf[..n].to_vec()))
+                        .await
+                        .is_err()
+                    {
+                        break;
+                    }
                 }
+                Err(e) if e.kind() == io::ErrorKind::WouldBlock => break,
+                Err(e) => return Err(e),
             }
-            Err(e) if e.kind() == io::ErrorKind::WouldBlock => break,
-            Err(e) => return Err(e),
         }
     }
     Ok((
