@@ -108,3 +108,8 @@ pub fn snippets_screen(s: &State, p: &Palette) -> El {
 
     wrap
 }
+
+/// The pages this feature owns.
+pub fn page(_s: &State, _page: crate::state::pages::Page, _ui: &crate::theme::Ui) -> El {
+    el()
+}

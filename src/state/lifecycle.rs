@@ -1,0 +1,259 @@
+//! Starting up, opening the encrypted vault, locking the app, and what happens when it goes to
+//! the background and comes back.
+
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+
+use hobel::biometrics::{BiometricAvailability, BiometricPromptSpec, BiometricResult};
+use hobel::{AppHandle, SharedContent, TextEdit, Tx};
+use openterm_core::AppearanceMode;
+
+use super::overlays::Confirm;
+use super::State;
+use crate::platform;
+use crate::storage::{set_aside_unreadable, KeyHome, Opened, Storage};
+
+/// Whether the vault may be shown.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub enum VaultGate {
+    #[default]
+    Open,
+    /// The files are being read.
+    Loading,
+    /// The app lock is on and the user has not unlocked yet. Holds what the last try said.
+    Locked(Option<String>),
+    /// The stored vault cannot be read; holds the reason. Nothing is saved in this state.
+    Unreadable(String),
+}
+
+pub(crate) enum PendingOpen {
+    Url(String),
+    Share(SharedContent),
+}
+
+fn unlock_prompt() -> BiometricPromptSpec {
+    BiometricPromptSpec::new()
+        .title("Unlock OpenTerm")
+        .subtitle("Your hosts, keys and passwords")
+        .allow_device_credential(true)
+}
+
+/// Whether this device can lock the app at all. Linux has no system prompt for it.
+pub fn lock_supported() -> bool {
+    unlock_prompt().availability() != BiometricAvailability::Unsupported
+}
+
+impl State {
+    pub fn on_ready(&mut self, handle: AppHandle<State>, _tx: &mut Tx) {
+        self.handle = Some(handle);
+        if self.rt.is_none()
+            && let Ok(rt) = tokio::runtime::Builder::new_multi_thread()
+                .worker_threads(2)
+                .enable_all()
+                .build()
+        {
+            self.rt = Some(Arc::new(rt));
+        }
+        if !self.demo_scene {
+            self.load_vault();
+        }
+    }
+
+    /// Reads the vault off the UI thread. Also used to try again after a failure.
+    pub fn load_vault(&mut self) {
+        let Some(handle) = self.handle.clone() else { return };
+        self.gate = VaultGate::Loading;
+        hobel::task::spawn("vault-load", move || {
+            let Some(dir) = platform::data_dir() else {
+                handle.update_if(|s, _| {
+                    s.gate = VaultGate::Unreadable("This system has no folder for app data.".into());
+                    true
+                });
+                return;
+            };
+            let errors = handle.clone();
+            let (storage, opened) = Storage::open(dir, KeyHome::System, move |e| {
+                errors.update_if(move |s, _| {
+                    s.notify_error(format!("The vault could not be saved: {e}"));
+                    true
+                });
+            });
+            let local = storage.local_state();
+            let sync_passphrase = platform::load_sync_passphrase();
+            let local_ssh = platform::local_ssh_available();
+            handle.update_if(move |s, tx| {
+                s.import_wizard.local_source = local_ssh;
+                if let Some(pw) = sync_passphrase {
+                    s.edits.sync_pass = TextEdit::new(&pw);
+                    s.sync_draft.passphrase = pw;
+                }
+                s.local = local;
+                s.finish_loading(storage, opened, tx);
+                true
+            });
+        })
+        .ok();
+    }
+
+    fn finish_loading(&mut self, storage: Storage, opened: Opened, tx: &mut Tx) {
+        let vault = match opened {
+            Opened::Unreadable(reason) => {
+                self.gate = VaultGate::Unreadable(reason);
+                return;
+            }
+            Opened::Empty => None,
+            Opened::Loaded(v) => Some(v),
+            Opened::FromBackup(v) => {
+                self.notify_error("The last save was damaged. This is the one before it.");
+                Some(v)
+            }
+        };
+        self.storage = Some(Arc::new(storage));
+        if let Some(v) = vault {
+            self.vault = *v;
+        }
+        self.updater.enabled = self.vault.settings.auto_update_enabled;
+        self.edits.sync_path = TextEdit::new(&self.vault.sync.remote_path);
+        self.restore_staged_update();
+        self.schedule_initial_update_check();
+        self.apply_system_bars(tx);
+        tx.instant();
+        if self.vault.settings.biometric_lock && lock_supported() {
+            self.gate = VaultGate::Locked(None);
+            self.unlock(tx);
+        } else {
+            self.open_gate(tx);
+        }
+    }
+
+    /// Dark or light status-bar icons to match the app's appearance.
+    pub fn apply_system_bars(&self, tx: &mut Tx) {
+        let icons = match self.vault.settings.appearance {
+            AppearanceMode::Light => hobel::SystemBarIcons::Dark,
+            AppearanceMode::Dark => hobel::SystemBarIcons::Light,
+            AppearanceMode::System => return,
+        };
+        tx.set_system_bars_appearance(hobel::SystemBarsAppearance::both(icons));
+    }
+
+    /// Asks before giving up on an unreadable vault. Its files stay on disk.
+    pub fn ask_start_fresh(&mut self) {
+        self.ask_confirm(
+            Confirm::new(
+                "Start with an empty vault?",
+                "The files that can't be read are moved to a folder next to the new vault, so nothing is lost.",
+                "Start fresh",
+                |s, _| match platform::data_dir().map(|d| set_aside_unreadable(&d)) {
+                    Some(Ok(name)) => {
+                        s.notify(format!("The old files are in \"{name}\"."));
+                        s.load_vault();
+                    }
+                    Some(Err(e)) => s.notify_error(format!("The old files could not be moved: {e}")),
+                    None => {}
+                },
+            )
+            .danger(),
+        );
+    }
+
+    /// Shows the system's fingerprint, face or PIN prompt.
+    pub fn unlock(&mut self, tx: &mut Tx) {
+        let Some(handle) = self.handle.clone() else { return };
+        tx.authenticate_biometrics(unlock_prompt(), move |result| {
+            handle.update_if(move |s, tx| {
+                s.unlock_answered(result, tx);
+                true
+            });
+        });
+    }
+
+    fn unlock_answered(&mut self, result: BiometricResult, tx: &mut Tx) {
+        if !matches!(self.gate, VaultGate::Locked(_)) {
+            return;
+        }
+        match result {
+            BiometricResult::Authenticated => self.open_gate(tx),
+            BiometricResult::NotEnrolled | BiometricResult::Unsupported => {
+                self.vault.settings.biometric_lock = false;
+                self.persist_vault();
+                self.open_gate(tx);
+                self.notify_error("The app lock is off: this device has no screen lock set up.");
+            }
+            BiometricResult::Cancelled => self.gate = VaultGate::Locked(None),
+            BiometricResult::Unavailable => {
+                self.gate = VaultGate::Locked(Some("The sensor is busy. Try again in a moment.".into()));
+            }
+            BiometricResult::Failed(e) => self.gate = VaultGate::Locked(Some(e)),
+        }
+    }
+
+    fn open_gate(&mut self, tx: &mut Tx) {
+        self.gate = VaultGate::Open;
+        for open in std::mem::take(&mut self.pending_open) {
+            match open {
+                PendingOpen::Url(url) => self.handle_open_url(&url, tx),
+                PendingOpen::Share(content) => self.handle_received_share(content, tx),
+            }
+        }
+    }
+
+    /// A link from another app; waits for the vault when it is not open yet.
+    pub fn receive_url(&mut self, url: &str, tx: &mut Tx) {
+        if self.gate == VaultGate::Open {
+            self.handle_open_url(url, tx);
+        } else {
+            self.pending_open.push(PendingOpen::Url(url.to_owned()));
+        }
+    }
+
+    /// Text or files shared from another app; waits for the vault when it is not open yet.
+    pub fn receive_share(&mut self, content: SharedContent, tx: &mut Tx) {
+        if self.gate == VaultGate::Open {
+            self.handle_received_share(content, tx);
+        } else {
+            self.pending_open.push(PendingOpen::Share(content));
+        }
+    }
+
+    pub fn on_visibility(&mut self, visible: bool, tx: &mut Tx) {
+        if !visible {
+            self.hidden_at = Some(Instant::now());
+            return;
+        }
+        let away = self.hidden_at.take().map(|t| t.elapsed());
+        self.check_dropped_sessions(tx);
+        let limit = Duration::from_secs(u64::from(self.vault.settings.lock_after_secs));
+        if self.gate == VaultGate::Open
+            && self.vault.settings.biometric_lock
+            && away.is_some_and(|t| t >= limit)
+            && lock_supported()
+        {
+            self.gate = VaultGate::Locked(None);
+            self.set_soft_keyboard(false);
+            self.unlock(tx);
+        }
+    }
+
+    /// Last chance to write everything before the window goes away.
+    pub fn on_close(&mut self) {
+        self.apply_update_on_close();
+        if let Some(storage) = &self.storage {
+            storage.flush();
+        }
+    }
+
+    /// Notes which hosts have a terminal open, so the next start can offer them again.
+    pub fn remember_open_hosts(&mut self) {
+        let open: Vec<_> = self.sessions.iter().filter_map(|s| s.host_id).collect();
+        if self.local.open_hosts != open {
+            self.local.open_hosts = open;
+            if let Some(storage) = &self.storage {
+                storage.save_local_state(&self.local);
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+#[path = "lifecycle_tests.rs"]
+mod tests;

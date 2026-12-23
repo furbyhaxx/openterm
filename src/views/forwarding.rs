@@ -165,3 +165,8 @@ fn kind_chip(lbl: &'static str, kind: ForwardKind, cur: ForwardKind, p: &Palette
                 .color(if active { p.accent } else { p.text_muted }),
         )
 }
+
+/// The pages this feature owns.
+pub fn page(_s: &State, _page: crate::state::pages::Page, _ui: &crate::theme::Ui) -> El {
+    el()
+}

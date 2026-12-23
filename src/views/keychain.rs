@@ -214,3 +214,8 @@ fn gen_btn(lbl: &'static str, kind: KeyKind, p: &Palette) -> El {
         })
         .child(text(lbl).font(ts(12.0, 700.0)).color(p.accent_text))
 }
+
+/// The pages this feature owns.
+pub fn page(_s: &State, _page: crate::state::pages::Page, _ui: &crate::theme::Ui) -> El {
+    el()
+}

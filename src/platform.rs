@@ -3,30 +3,11 @@ use std::path::PathBuf;
 use openterm_core::Vault;
 
 pub const STORAGE_APP_ID: &str = "openterm";
-const VAULT_FILE: &str = "vault.json";
-const CRED_SERVICE: &str = "dev.rune.app_openterm";
+pub const CRED_SERVICE: &str = "dev.rune.app_openterm";
 const CRED_SYNC_KEY: &str = "sync_passphrase";
 
 pub fn data_dir() -> Option<PathBuf> {
     hobel::dirs::AppDirs::new(STORAGE_APP_ID).map(|d| d.data().to_path_buf())
-}
-
-pub fn load_vault_from_disk() -> Option<Vault> {
-    let dir = data_dir()?;
-    let path = dir.join(VAULT_FILE);
-    let raw = std::fs::read_to_string(path).ok()?;
-    serde_json::from_str(&raw).ok()
-}
-
-pub fn save_vault_to_disk(vault: &Vault) -> Result<(), String> {
-    let dir = data_dir().ok_or_else(|| "App data directory unavailable".to_string())?;
-    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
-    let target = dir.join(VAULT_FILE);
-    let tmp = dir.join(format!("{VAULT_FILE}.tmp"));
-    let json = serde_json::to_string_pretty(vault).map_err(|e| e.to_string())?;
-    std::fs::write(&tmp, json).map_err(|e| e.to_string())?;
-    std::fs::rename(&tmp, &target).map_err(|e| e.to_string())?;
-    Ok(())
 }
 
 /// Whether this device has a `~/.ssh` of its own to import from. Android apps have none; their

@@ -16,6 +16,7 @@ use tokio::sync::mpsc;
 use tokio::task::AbortHandle;
 use uuid::Uuid;
 
+use super::pages::Page;
 use super::types::PendingHostKeyPrompt;
 use super::{MainTab, State, VaultSection};
 
@@ -174,7 +175,6 @@ impl ReviewJobs {
 
 #[derive(Debug, Default)]
 pub struct ImportWizard {
-    pub open: bool,
     /// This device has a `~/.ssh` worth offering as a source.
     pub local_source: bool,
     pub step: WizardStep,
@@ -278,16 +278,20 @@ impl State {
             .cloned();
         let w = &mut self.import_wizard;
         w.reset();
-        w.open = true;
         w.source = source;
         if let Some(h) = sync_host {
             w.host = TextEdit::new(&h.hostname);
             w.port = TextEdit::new(h.port.to_string());
             w.user = TextEdit::new(&h.username);
         }
+        self.open_page(Page::ImportWizard);
         if source == WizardSource::ThisDevice {
             self.wizard_scan_local();
         }
+    }
+
+    pub fn import_wizard_open(&self) -> bool {
+        self.pages.contains(&Page::ImportWizard)
     }
 
     pub fn close_import_wizard(&mut self) {
@@ -299,6 +303,7 @@ impl State {
             self.host_key_prompt = None;
         }
         self.import_wizard.reset();
+        self.pages.retain(|p| *p != Page::ImportWizard);
     }
 
     /// One step back; from the first step it closes the wizard.
@@ -532,10 +537,10 @@ impl State {
     /// Discovery finished (or failed) for the connection started as `attempt`.
     pub fn wizard_discovered(&mut self, attempt: u64, result: Result<RemoteDiscovery, String>) {
         let saved_pass = self.sync_draft.passphrase.clone();
-        let w = &mut self.import_wizard;
-        if attempt != w.attempt || !w.open {
+        if attempt != self.import_wizard.attempt || !self.import_wizard_open() {
             return;
         }
+        let w = &mut self.import_wizard;
         w.busy = None;
         w.task = None;
         match result {
@@ -657,10 +662,10 @@ impl State {
             vaults,
             login_key,
         } = checked;
-        let w = &mut self.import_wizard;
-        if attempt != w.attempt || !w.open {
+        if attempt != self.import_wizard.attempt || !self.import_wizard_open() {
             return;
         }
+        let w = &mut self.import_wizard;
         w.busy = None;
         let Some(found) = w.found.clone() else {
             return;

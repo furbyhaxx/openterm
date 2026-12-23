@@ -1,374 +1,435 @@
-use hobel::{col, el, row, text, Cx, El};
+//! The frame around every screen. Phones: bottom bar with three tabs, terminals full screen.
+//! Tablets and desktop: session tabs on top, a navigation rail on the left.
 
-use crate::state::{MainTab, State, VaultSection};
-use crate::theme::{hex, palette, Palette};
-use crate::views::ui::{border_top, pad_edges, ts};
+use hobel::{col, el, row, text, Cx, El, Icon, Transition};
+use hobel_icons as icons;
+
+use crate::state::pages::Page;
+use crate::state::{ConnectionStatus, KeyboardAddonTab, MainTab, State, VaultSection};
+use crate::theme::{Palette, Ui};
+use crate::views::ui::{icon_el, pad_edges, ts, vscroll, TOUCH};
+
+/// Windows at least this wide get the rail and the session tabs.
+const WIDE_FROM: f32 = 720.0;
+const BOTTOM_NAV_H: f32 = 64.0;
+/// Session strip and key bar at the bottom of a phone's terminal.
+const PHONE_TERMINAL_BARS_H: f32 = 104.0;
+const RAIL_W: f32 = 84.0;
 
 pub fn view(s: &State, cx: &mut Cx<State>) -> El {
-    let p = palette(s.vault.settings.appearance, cx.system_dark());
+    let wide = cx.window_size().0 >= WIDE_FROM;
+    let ui = Ui::new(&s.vault.settings, wide, cx);
     let [safe_top, safe_right, safe_bottom, safe_left] = cx.safe_area();
-    let bottom_inset = safe_bottom.max(cx.keyboard_inset());
-    let is_tablet = cx.layout_size("root-shell").is_some_and(|sz| sz[0] >= 720.0);
+    let keyboard = cx.keyboard_inset();
+    let bottom_inset = safe_bottom.max(keyboard);
 
-    // Phone full-screen terminal: canvas starts immediately below status bar (Termius 8.1.0).
-    if !is_tablet && s.active_session.is_some() {
-        let mut screen = pad_edges(
-            col().key("root-shell").w_full().h_full().fill(p.term_strip_bg),
-            safe_top,
-            safe_right,
-            bottom_inset,
-            safe_left,
-        )
-        .child(super::terminal_screen::phone_terminal_screen(s, cx, &p));
-        if let Some(modal) = modal_above_keyboard(s, &p, cx) {
-            screen = screen.child(modal);
-        }
-        return screen;
-    }
-
-    // Tablet shell: dark top session tabs + left feature rail (Termius 8.1.0).
-    if is_tablet {
-        let mut shell = pad_edges(
-            col().key("root-shell").w_full().h_full().fill(p.term_strip_bg),
-            safe_top,
-            safe_right,
-            bottom_inset,
-            safe_left,
-        )
-        .child(tablet_top_tabs(s, &p));
-
-        if let Some((rel, _)) = s.updater.ready_release() {
-            shell = shell.child(super::modals::update_banner(&rel.version, &p));
-        }
-
-        if s.active_session.is_some() {
-            shell = shell.child(
-                col()
-                    .w_full()
-                    .grow(1.0)
-                    .min_h(0.0)
-                    .child(super::terminal_screen::tablet_terminal_screen(s, cx, &p)),
-            );
-        } else {
-            let content = if s.import_wizard.open {
-                super::import_wizard::import_wizard_screen(s, &p)
-            } else {
-                match s.main_tab {
-                    MainTab::Settings => super::settings::settings_screen(s, &p),
-                    MainTab::Sftp => super::sftp::sftp_screen(s, &p),
-                    MainTab::Connections => super::connections::connections_screen(s, &p),
-                    MainTab::Vault => super::vault::vault_screen(s, &p),
-                }
-            };
-            shell = shell.child(
-                row()
-                    .w_full()
-                    .grow(1.0)
-                    .min_h(0.0)
-                    .fill(p.bg)
-                    .radius(14.0)
-                    .clip_soft(0.0)
-                    .child(tablet_feature_rail(s, &p))
-                    .child(col().grow(1.0).min_w(0.0).h_full().min_h(0.0).child(content)),
-            );
-        }
-
-        if let Some(toast) = &s.toast {
-            shell = shell.child(toast_bar(toast, &p));
-        }
-        if let Some(modal) = modal_above_keyboard(s, &p, cx) {
-            shell = shell.child(modal);
-        }
-        return shell;
-    }
-
-    // Phone shell: 3 bottom tabs (Vaults | Connections | Settings) like Termius 8.1.0.
-    let body = if s.import_wizard.open {
-        super::import_wizard::import_wizard_screen(s, &p)
+    let gate = super::lock::gate_screen(s, &ui);
+    let locked = gate.is_some();
+    let terminal = !locked && s.page().is_none() && s.active_session.is_some();
+    let (content, bars) = match gate {
+        Some(gate) => (gate, 0.0),
+        None if wide => (wide_shell(s, cx, &ui), 0.0),
+        None if terminal => (
+            super::terminal_screen::phone_terminal_screen(s, cx, &ui),
+            PHONE_TERMINAL_BARS_H,
+        ),
+        None => (phone_shell(s, &ui), 0.0),
+    };
+    // The bar's surface reaches the screen's edge; it makes way for the soft keyboard.
+    let nav = !locked && !wide && !terminal && s.page().is_none() && keyboard <= 0.0;
+    let (content, bars) = if nav {
+        (content.child(bottom_nav(s, safe_bottom, &ui)), BOTTOM_NAV_H)
     } else {
-        match s.main_tab {
-            MainTab::Vault => super::vault::vault_screen(s, &p),
-            MainTab::Connections => super::connections::connections_screen(s, &p),
-            MainTab::Sftp => super::sftp::sftp_screen(s, &p),
-            MainTab::Settings => super::settings::settings_screen(s, &p),
-        }
+        (content, bars)
     };
 
-    let mut shell = pad_edges(
-        col().key("root-shell").w_full().h_full().fill(p.bg),
+    let mut root = pad_edges(
+        col().key("root-shell").w_full().h_full(),
         safe_top,
         safe_right,
-        bottom_inset,
+        if nav { 0.0 } else { bottom_inset },
         safe_left,
-    );
-
-    if let Some((rel, _)) = s.updater.ready_release() {
-        shell = shell.child(super::modals::update_banner(&rel.version, &p));
-    }
-
-    shell = shell.child(col().w_full().grow(1.0).min_h(0.0).child(body));
-
-    if let Some(toast) = &s.toast {
-        shell = shell.child(toast_bar(toast, &p));
-    }
-
-    if !s.import_wizard.open {
-        shell = shell.child(phone_bottom_nav(s, &p));
-    }
-
-    if let Some(modal) = modal_above_keyboard(s, &p, cx) {
-        shell = shell.child(modal);
-    }
-
-    shell
-}
-
-/// The open modal, its card centred in the part of the screen the soft keyboard leaves free.
-fn modal_above_keyboard(s: &State, p: &Palette, cx: &Cx<State>) -> Option<El> {
-    super::modals::active_modal(s, p).map(|m| m.pb(16.0 + cx.keyboard_inset()))
-}
-
-fn toast_bar(toast: &str, p: &Palette) -> El {
-    border_top(
-        row()
-            .key("toast-bar")
-            .w_full()
-            .px(14.0)
-            .py(10.0)
-            .fill(p.surface_elevated)
-            .justify_between()
-            .items_center(),
-        1.0,
-        p.border,
     )
-    .child(text(toast.to_owned()).font(ts(13.0, 500.0)).color(p.text).wrap())
-    .child(
-        el().key("toast-dismiss")
-            .shrink()
-            .px(10.0)
-            .py(6.0)
-            .radius(6.0)
-            .fill(p.surface_pressed)
-            .label("Dismiss")
-            .on_press(|s: &mut State| s.toast = None)
-            .child(text("OK").font(ts(12.0, 600.0)).color(p.accent)),
+    .fill(if locked {
+        ui.bg
+    } else if wide {
+        ui.nav_bg
+    } else if terminal {
+        ui.term_strip_bg
+    } else {
+        ui.bg
+    })
+    .child(content);
+    if !locked
+        && let Some(modal) = super::modals::active_modal(s, &ui)
+    {
+        root = root.child(modal.pb(16.0 + keyboard));
+    }
+    let leaves_terminal = cfg!(target_os = "android") || !terminal || s.overlay.is_open();
+    if !locked && s.can_go_back() && leaves_terminal {
+        root = root.on_escape(|s: &mut State, tx| s.go_back(tx));
+    }
+    super::overlays::mount(s, &ui, cx);
+    let mut window = el().key("window").w_full().h_full().child(root);
+    if let Some(notices) = super::overlays::notices(s, bottom_inset + bars, &ui) {
+        window = window.child(notices);
+    }
+    window
+}
+
+fn tab_screen(s: &State, ui: &Ui) -> El {
+    match s.main_tab {
+        MainTab::Vault => super::vault::vault_screen(s, ui),
+        MainTab::Connections => super::connections::connections_screen(s, ui),
+        MainTab::Sftp => super::sftp::sftp_screen(s, ui),
+        MainTab::Settings => super::settings::settings_screen(s, ui),
+    }
+}
+
+fn page_screen(s: &State, page: Page, ui: &Ui) -> El {
+    match page {
+        Page::HostEditor | Page::GroupEditor | Page::Discovery => super::vault::page(s, page, ui),
+        Page::KeyDetail(_) | Page::KeyEditor | Page::KnownHosts => super::keychain::page(s, page, ui),
+        Page::SnippetEditor => super::snippets::page(s, page, ui),
+        Page::ForwardEditor => super::forwarding::page(s, page, ui),
+        Page::LogDetail(_) => super::logs::page(s, page, ui),
+        Page::FilePreview | Page::Transfers => super::sftp::page(s, page, ui),
+        Page::Settings(_) => super::settings::page(s, page, ui),
+        Page::ImportWizard => super::import_wizard::import_wizard_screen(s, ui),
+    }
+}
+
+/// The open page or the current tab. A page slides in from the right.
+fn main_content(s: &State, ui: &Ui) -> El {
+    let (key, screen, enter) = match s.page() {
+        Some(page) => (
+            format!("page/{page:?}"),
+            page_screen(s, page, ui),
+            Transition::offset(28.0, 0.0),
+        ),
+        None => (
+            format!("tab/{:?}", s.main_tab),
+            tab_screen(s, ui),
+            Transition::opacity(),
+        ),
+    };
+    el().w_full().grow(1.0).min_h(0.0).clip_soft(0.0).child(
+        el().key(key)
+            .w_full()
+            .h_full()
+            .min_h(0.0)
+            .transition(enter)
+            .child(screen),
     )
 }
 
-fn phone_bottom_nav(s: &State, p: &Palette) -> El {
-    let mut bar = border_top(
-        row()
-            .key("bottom-nav-bar")
-            .w_full()
-            .h(68.0)
-            .fill(p.nav_bg)
-            .items_center(),
-        1.0,
-        p.border_subtle,
-    );
+fn update_banner(s: &State, ui: &Ui) -> Option<El> {
+    let (release, _) = s.updater.ready_release()?;
+    Some(super::modals::update_banner(&release.version, ui))
+}
 
-    let items = [
-        (MainTab::Vault, "Vaults", "◉"),
-        (MainTab::Connections, "Connections", ">_"),
-        (MainTab::Settings, "Settings", "⚙"),
-    ];
+fn phone_shell(s: &State, ui: &Ui) -> El {
+    col()
+        .w_full()
+        .h_full()
+        .min_h(0.0)
+        .children(update_banner(s, ui))
+        .child(main_content(s, ui))
+}
 
-    for (tab, label, icon) in items {
-        let active = s.main_tab == tab || (tab == MainTab::Connections && s.main_tab == MainTab::Sftp);
-        let caption = if tab == MainTab::Connections && !s.sessions.is_empty() {
-            format!("Connections ({})", s.sessions.len())
-        } else {
-            label.to_owned()
-        };
-        bar = bar.child(
-            col()
-                .key(format!("bottom-tab/{label}"))
-                .grow(1.0)
-                .h_full()
+struct NavItem {
+    key: &'static str,
+    label: &'static str,
+    icon: &'static Icon,
+    active: bool,
+    count: usize,
+}
+
+fn nav_item(item: &NavItem, ui: &Ui) -> El {
+    let ink = if item.active { ui.text } else { ui.text_muted };
+    let mut pill = el()
+        .w(56.0)
+        .h(30.0)
+        .radius(15.0)
+        .center()
+        .child(icon_el(item.icon, 21.0, if item.active { ui.accent } else { ui.text_muted }));
+    if item.active {
+        pill = pill.fill(ui.nav_pill);
+    }
+    if item.count > 0 {
+        pill = pill.child(
+            el().absolute(34.0, -3.0)
+                .min_w(17.0)
+                .h(17.0)
+                .px(4.0)
+                .radius(9.0)
+                .fill(ui.accent_fill)
                 .center()
-                .gap(4.0)
-                .label(label)
-                .on_press(move |s: &mut State| s.main_tab = tab)
-                .child(
-                    el().px(18.0)
-                        .py(4.0)
-                        .radius(14.0)
-                        .fill(if active { p.nav_pill } else { p.nav_bg })
-                        .child(
-                            text(icon)
-                                .font(ts(14.0, 700.0))
-                                .color(if active { p.text } else { p.text_muted }),
-                        ),
-                )
-                .child(
-                    text(caption)
-                        .font(ts(11.0, if active { 700.0 } else { 500.0 }))
-                        .color(if active { p.text } else { p.text_muted }),
-                ),
+                .a11y_hidden()
+                .child(text(item.count.to_string()).font(ts(10.5, 700.0)).color(ui.accent_text)),
+        );
+    }
+    let label = match item.count {
+        0 => item.label.to_owned(),
+        n => format!("{}, {n} open", item.label),
+    };
+    col()
+        .key(item.key)
+        .center()
+        .gap(3.0)
+        .label(label)
+        .role("tab")
+        .checked(item.active)
+        .hover_fill(ui.hover)
+        .press_fill(ui.surface_pressed)
+        .focus_ring(2.0, -3.0, ui.accent)
+        .cursor(hobel::Cursor::Pointer)
+        .child(pill)
+        .child(
+            text(item.label)
+                .font(ts(11.5, if item.active { 700.0 } else { 500.0 }))
+                .color(ink)
+                .a11y_hidden(),
+        )
+}
+
+fn open_connections(s: &State) -> usize {
+    s.sessions.len() + s.sftp_tabs.len()
+}
+
+fn bottom_nav(s: &State, safe_bottom: f32, ui: &Ui) -> El {
+    let on_connections = matches!(s.main_tab, MainTab::Connections | MainTab::Sftp);
+    let items = [
+        (MainTab::Vault, "bottom-tab/Vaults", "Vaults", &icons::SERVER, s.main_tab == MainTab::Vault, 0),
+        (
+            MainTab::Connections,
+            "bottom-tab/Connections",
+            "Connections",
+            &icons::TERMINAL,
+            on_connections,
+            open_connections(s),
+        ),
+        (
+            MainTab::Settings,
+            "bottom-tab/Settings",
+            "Settings",
+            &icons::SETTINGS,
+            s.main_tab == MainTab::Settings,
+            0,
+        ),
+    ];
+    let mut bar = row()
+        .key("bottom-nav-bar")
+        .w_full()
+        .h(BOTTOM_NAV_H + safe_bottom)
+        .pb(safe_bottom)
+        .shrink()
+        .fill(ui.nav_bg)
+        .items_stretch();
+    for (tab, key, label, icon, active, count) in items {
+        bar = bar.child(
+            nav_item(&NavItem { key, label, icon, active, count }, ui)
+                .grow(1.0)
+                .on_press(move |s: &mut State| s.go_to_tab(tab)),
         );
     }
     bar
 }
 
-fn tablet_top_tabs(s: &State, p: &Palette) -> El {
-    let vault_active = s.active_session.is_none();
+fn wide_shell(s: &State, cx: &mut Cx<State>, ui: &Ui) -> El {
+    let mut shell = col()
+        .w_full()
+        .h_full()
+        .min_h(0.0)
+        .child(session_tabs(s, ui))
+        .children(update_banner(s, ui));
+    if s.page().is_none() && s.active_session.is_some() {
+        shell = shell.child(
+            col()
+                .w_full()
+                .grow(1.0)
+                .min_h(0.0)
+                .child(super::terminal_screen::tablet_terminal_screen(s, cx, ui)),
+        );
+    } else {
+        shell = shell.child(
+            row()
+                .w_full()
+                .grow(1.0)
+                .min_h(0.0)
+                .fill(ui.bg)
+                .child(rail(s, ui))
+                .child(
+                    col()
+                        .grow(1.0)
+                        .min_w(0.0)
+                        .h_full()
+                        .min_h(0.0)
+                        .child(main_content(s, ui)),
+                ),
+        );
+    }
+    shell
+}
+
+fn bar_button(key: &'static str, icon: &'static Icon, label: &'static str, on: bool, p: &Palette) -> El {
+    el().key(key)
+        .size(TOUCH, TOUCH)
+        .shrink()
+        .radius(10.0)
+        .center()
+        .label(label)
+        .help(label)
+        .fill(if on { p.accent_soft } else { p.nav_bg })
+        .hover_fill(p.surface_elevated)
+        .press_fill(p.surface_elevated)
+        .focus_ring(2.0, -2.0, p.accent)
+        .cursor(hobel::Cursor::Pointer)
+        .child(icon_el(icon, 20.0, if on { p.accent } else { p.text }))
+}
+
+/// Glyph and colour of a session's state, used wherever sessions are listed.
+pub fn status_mark(status: ConnectionStatus, size: f32, p: &Palette) -> El {
+    let (glyph, color) = match status {
+        ConnectionStatus::Connected => (&icons::CHECK_CIRCLE_2, p.success),
+        ConnectionStatus::Connecting => (&icons::LOADER_2, p.warning),
+        ConnectionStatus::Closed => (&icons::UNLINK, p.text_muted),
+        ConnectionStatus::Error => (&icons::ALERT_CIRCLE, p.danger),
+    };
+    icon_el(glyph, size, color)
+}
+
+/// Top bar of wide windows: the vault, one tab per terminal, tools.
+fn session_tabs(s: &State, ui: &Ui) -> El {
+    let in_app = s.active_session.is_none() || s.page().is_some();
+    let ink = |on: bool| if on { ui.text } else { ui.text_muted };
+    let mut tabs = row()
+        .key("session-tabs")
+        .grow(1.0)
+        .min_w(0.0)
+        .gap(6.0)
+        .items_center()
+        .scroll_x();
+    for sess in &s.sessions {
+        let id = sess.id;
+        let active = !in_app && s.active_session == Some(id);
+        tabs = tabs.child(
+            row()
+                .key(format!("ttab/{id}"))
+                .shrink()
+                .h(TOUCH)
+                .max_w(240.0)
+                .pl(12.0)
+                .gap(8.0)
+                .radius(10.0)
+                .items_center()
+                .fill(if active { ui.accent_soft } else { ui.nav_bg })
+                .hover_fill(ui.surface_elevated)
+                .focus_ring(2.0, -2.0, ui.accent)
+                .cursor(hobel::Cursor::Pointer)
+                .role("tab")
+                .checked(active)
+                .label(sess.title.clone())
+                .on_press(move |s: &mut State| s.show_session(id))
+                .child(status_mark(sess.status, 15.0, ui))
+                .child(
+                    text(sess.title.clone())
+                        .font(ts(13.5, if active { 600.0 } else { 500.0 }))
+                        .color(ink(active))
+                        .truncate(),
+                )
+                .child(
+                    el().key(format!("ttab-close/{id}"))
+                        .size(36.0, TOUCH)
+                        .shrink()
+                        .radius(8.0)
+                        .center()
+                        .label(format!("Close {}", sess.title))
+                        .hover_fill(ui.surface_pressed)
+                        .on_press(move |s: &mut State| s.close_session(id))
+                        .child(icon_el(&icons::X, 15.0, ui.text_muted)),
+                ),
+        );
+    }
     let mut bar = row()
         .key("tablet-top-tabs")
         .w_full()
         .h(52.0)
+        .shrink()
         .px(10.0)
         .gap(6.0)
         .items_center()
-        .fill(p.term_strip_bg)
+        .fill(ui.nav_bg)
         .child(
             row()
                 .key("ttab-vault")
                 .shrink()
-                .h(44.0)
-                .px(14.0)
-                .gap(6.0)
+                .h(TOUCH)
+                .px(16.0)
+                .gap(8.0)
                 .radius(10.0)
-                .fill(if vault_active { p.term_key_bg } else { p.term_strip_bg })
                 .items_center()
-                .on_press(|st: &mut State| st.active_session = None)
-                .child(text("◉ Vault").font(ts(13.5, 600.0)).color(hex(0xE2E8F0))),
-        );
-
-    let mut sessions_row = row().grow(1.0).min_w(0.0).gap(6.0).scroll_x().items_center();
-    for sess in &s.sessions {
-        let sid = sess.id;
-        let active = s.active_session == Some(sid);
-        sessions_row = sessions_row.child(
-            row()
-                .key(format!("ttab/{sid}"))
-                .shrink()
-                .h(44.0)
-                .pl(14.0)
-                .radius(10.0)
-                .fill(if active { p.term_tab_bg } else { p.term_addon_bg })
-                .items_center()
-                .label(sess.title.clone())
-                .on_press(move |st: &mut State| st.active_session = Some(sid))
-                .child(
-                    text(sess.title.clone())
-                        .font(ts(13.5, if active { 600.0 } else { 500.0 }))
-                        .color(if active { p.term_accent } else { hex(0x94A3B8) }),
-                )
-                .child(
-                    el().key(format!("ttab-close/{sid}"))
-                        .w(44.0)
-                        .h(44.0)
-                        .center()
-                        .label("Close session")
-                        .on_press(move |st: &mut State| st.close_session(sid))
-                        .child(text("×").font(ts(16.0, 600.0)).color(hex(0x94A3B8))),
-                ),
-        );
-    }
-    bar = bar.child(sessions_row);
-
-    let mut right = row().shrink().gap(4.0).items_center();
-    if let Some(sid) = s.active_session {
-        let addon_open = s
-            .active_session_ref()
-            .is_some_and(|t| t.addon != crate::state::KeyboardAddonTab::None);
-        right = right.child(
-            el().key("ttab-sidebar-toggle")
-                .shrink()
-                .w(44.0)
-                .h(44.0)
-                .radius(10.0)
-                .center()
-                .fill(if addon_open { p.term_tab_bg } else { p.term_strip_bg })
-                .label("Toggle tools sidebar")
-                .on_press(move |st: &mut State| {
-                    if let Some(t) = st.sessions.iter_mut().find(|x| x.id == sid) {
-                        t.addon = if t.addon == crate::state::KeyboardAddonTab::None {
-                            crate::state::KeyboardAddonTab::Keys
-                        } else {
-                            crate::state::KeyboardAddonTab::None
+                .fill(if in_app { ui.surface_elevated } else { ui.nav_bg })
+                .hover_fill(ui.surface_elevated)
+                .focus_ring(2.0, -2.0, ui.accent)
+                .cursor(hobel::Cursor::Pointer)
+                .role("tab")
+                .checked(in_app)
+                .label("Vaults")
+                .on_press(|s: &mut State| s.active_session = None)
+                .child(icon_el(&icons::SERVER, 17.0, ink(in_app)))
+                .child(text("Vaults").font(ts(13.5, 600.0)).color(ink(in_app))),
+        )
+        .child(tabs);
+    if !in_app
+        && let Some(sess) = s.active_session_ref()
+    {
+        let open = sess.addon != KeyboardAddonTab::None;
+        bar = bar.child(
+            bar_button("ttab-sidebar-toggle", &icons::PANEL_RIGHT, "Terminal tools", open, ui).on_press(
+                |s: &mut State| {
+                    if let Some(sess) = s.active_session_mut() {
+                        sess.addon = match sess.addon {
+                            KeyboardAddonTab::None => KeyboardAddonTab::Keys,
+                            _ => KeyboardAddonTab::None,
                         };
                     }
-                })
-                .child(
-                    text("⊞")
-                        .font(ts(18.0, 600.0))
-                        .color(if addon_open { p.term_accent } else { hex(0xCBD5E1) }),
-                ),
+                },
+            ),
         );
     }
-    bar.child(right.child(
-        el().key("ttab-new")
-            .shrink()
-            .w(44.0)
-            .h(44.0)
-            .radius(10.0)
-            .center()
-            .label("New session")
-            .on_press(|st: &mut State| {
-                st.active_session = None;
-                st.main_tab = MainTab::Connections;
-            })
-            .child(text("+").font(ts(20.0, 500.0)).color(hex(0xCBD5E1))),
-    ))
+    bar.child(
+        bar_button("ttab-new", &icons::PLUS, "New connection", false, ui)
+            .on_press(|s: &mut State| s.go_to_tab(MainTab::Connections)),
+    )
 }
 
-fn tablet_feature_rail(s: &State, p: &Palette) -> El {
-    let items: [(Option<VaultSection>, MainTab, &'static str, &'static str); 7] = [
-        (Some(VaultSection::Hosts), MainTab::Vault, "Hosts", "▤"),
-        (Some(VaultSection::Keychain), MainTab::Vault, "Keychain", "⚿"),
-        (Some(VaultSection::PortForwards), MainTab::Vault, "Forward", "⇄"),
-        (Some(VaultSection::Snippets), MainTab::Vault, "Snippets", "{}"),
-        (Some(VaultSection::Logs), MainTab::Vault, "Logs", "◷"),
-        (None, MainTab::Sftp, "SFTP", "▣"),
-        (None, MainTab::Settings, "Settings", "⚙"),
+fn rail(s: &State, ui: &Ui) -> El {
+    let section = |v| s.main_tab == MainTab::Vault && s.vault_section == v;
+    let sections = [
+        (VaultSection::Hosts, "rail/Hosts", "Hosts", &icons::SERVER),
+        (VaultSection::Keychain, "rail/Keychain", "Keychain", &icons::KEY),
+        (VaultSection::PortForwards, "rail/Forwards", "Forwards", &icons::ARROW_UP_DOWN),
+        (VaultSection::Snippets, "rail/Snippets", "Snippets", &icons::CODE),
+        (VaultSection::Logs, "rail/Logs", "Logs", &icons::HISTORY),
     ];
-
-    let mut rail = col()
-        .key("tablet-rail")
-        .w(80.0)
-        .h_full()
-        .py(12.0)
-        .gap(8.0)
-        .items_center()
-        .fill(p.nav_bg);
-
-    for (sec, tab, label, icon) in items {
-        let active = match sec {
-            Some(vs) => s.main_tab == MainTab::Vault && s.vault_section == vs,
-            None => s.main_tab == tab,
-        };
-        rail = rail.child(
-            col()
-                .key(format!("rail/{label}"))
-                .w(68.0)
-                .py(6.0)
-                .center()
-                .gap(3.0)
-                .label(label)
-                .on_press(move |st: &mut State| {
-                    st.main_tab = tab;
-                    if let Some(vs) = sec {
-                        st.vault_section = vs;
-                    }
-                })
-                .child(
-                    el().px(14.0)
-                        .py(5.0)
-                        .radius(12.0)
-                        .fill(if active { p.nav_pill } else { p.nav_bg })
-                        .child(
-                            text(icon)
-                                .font(ts(14.0, 700.0))
-                                .color(if active { p.text } else { p.text_muted }),
-                        ),
-                )
-                .child(
-                    text(label)
-                        .font(ts(10.0, if active { 700.0 } else { 500.0 }))
-                        .color(if active { p.text } else { p.text_muted }),
-                ),
-        );
+    let tabs = [
+        (MainTab::Connections, "rail/Connections", "Connect", &icons::TERMINAL, open_connections(s)),
+        (MainTab::Sftp, "rail/SFTP", "Files", &icons::FOLDER, 0),
+        (MainTab::Settings, "rail/Settings", "Settings", &icons::SETTINGS, 0),
+    ];
+    let mut rail = vscroll(col().key("tablet-rail").w(RAIL_W).shrink().h_full().fill(ui.nav_bg))
+        .py(10.0)
+        .gap(4.0)
+        .items_center();
+    let slot = |e: El| e.w(RAIL_W - 12.0).h(58.0).shrink().radius(12.0);
+    for (v, key, label, icon) in sections {
+        let item = NavItem { key, label, icon, active: section(v), count: 0 };
+        rail = rail.child(slot(nav_item(&item, ui)).on_press(move |s: &mut State| s.go_to_section(v)));
+    }
+    for (tab, key, label, icon, count) in tabs {
+        let item = NavItem { key, label, icon, active: s.main_tab == tab, count };
+        rail = rail.child(slot(nav_item(&item, ui)).on_press(move |s: &mut State| s.go_to_tab(tab)));
     }
     rail
 }

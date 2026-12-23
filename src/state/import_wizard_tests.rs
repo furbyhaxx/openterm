@@ -91,10 +91,10 @@ pub(crate) fn discovery() -> RemoteDiscovery {
 pub(crate) fn state_at_select(found: RemoteDiscovery) -> State {
     let mut state = State {
         demo_scene: true,
+        pages: vec![Page::ImportWizard],
         ..State::default()
     };
     state.import_wizard.reset();
-    state.import_wizard.open = true;
     state.import_wizard.server_label = "furby@10.0.2.2".into();
     state.import_wizard.login = Some(ServerLogin {
         host: "10.0.2.2".into(),
@@ -268,7 +268,7 @@ fn closing_the_wizard_drops_its_pending_host_key_prompt_and_secrets() {
 
     state.close_import_wizard();
 
-    assert!(!state.import_wizard.open);
+    assert!(!state.import_wizard_open());
     assert!(state.import_wizard.password.text.is_empty());
     assert!(state.host_key_prompt.is_none());
     assert!(verdict.try_recv().is_err(), "the connection sees its prompt channel closed, i.e. a rejection");

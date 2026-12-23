@@ -1,0 +1,129 @@
+//! Full-screen pages on top of the main tabs, and what Back does.
+
+use hobel::Tx;
+use uuid::Uuid;
+
+use super::overlays::Confirm;
+use super::{KeyboardAddonTab, MainTab, State, VaultSection};
+
+/// A page that covers the current tab on phones and fills the content pane on wide windows.
+/// Its fields live in the owning feature's state; the page only says what is open.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Page {
+    HostEditor,
+    GroupEditor,
+    Discovery,
+    KeyDetail(Uuid),
+    KeyEditor,
+    KnownHosts,
+    SnippetEditor,
+    ForwardEditor,
+    LogDetail(Uuid),
+    FilePreview,
+    Transfers,
+    Settings(SettingsPage),
+    ImportWizard,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SettingsPage {
+    Appearance,
+    Terminal,
+    Keyboard,
+    Security,
+    Sync,
+    Backup,
+    About,
+}
+
+impl State {
+    pub fn open_page(&mut self, page: Page) {
+        if self.pages.last() != Some(&page) {
+            self.pages.push(page);
+        }
+    }
+
+    pub fn close_page(&mut self) {
+        self.pages.pop();
+    }
+
+    pub fn page(&self) -> Option<Page> {
+        self.pages.last().copied()
+    }
+
+    /// Shows a main tab from its first screen.
+    pub fn go_to_tab(&mut self, tab: MainTab) {
+        self.main_tab = tab;
+        self.pages.clear();
+        self.active_session = None;
+    }
+
+    /// Shows a section of the Vaults tab from its first screen.
+    pub fn go_to_section(&mut self, section: VaultSection) {
+        self.go_to_tab(MainTab::Vault);
+        self.vault_section = section;
+    }
+
+    /// Closes `page`, asking first when that would lose typed changes.
+    fn leave_page(&mut self, page: Page) {
+        if page == Page::ImportWizard {
+            self.wizard_back();
+            return;
+        }
+        let dirty = match page {
+            Page::HostEditor | Page::GroupEditor => self.hosts_page_dirty(page),
+            Page::KeyEditor | Page::SnippetEditor | Page::ForwardEditor => {
+                self.library_page_dirty(page)
+            }
+            _ => false,
+        };
+        if dirty {
+            self.ask_confirm(
+                Confirm::new(
+                    "Discard changes?",
+                    "What you typed here is not saved yet.",
+                    "Discard",
+                    |s, _| s.close_page(),
+                )
+                .danger(),
+            );
+        } else {
+            self.close_page();
+        }
+    }
+
+    /// Whether Back has somewhere to go inside the app.
+    pub fn can_go_back(&self) -> bool {
+        self.overlay.is_open()
+            || !self.pages.is_empty()
+            || self.active_session.is_some()
+            || self.main_tab != MainTab::Vault
+            || self.vault_section != VaultSection::Hosts
+    }
+
+    /// One step back: the innermost open thing closes first.
+    pub fn go_back(&mut self, _tx: &mut Tx) {
+        if self.overlay.is_open() {
+            self.close_overlay();
+        } else if let Some(page) = self.page() {
+            self.leave_page(page);
+        } else if let Some(sess) = self.active_session_mut() {
+            if sess.search_open {
+                sess.search_open = false;
+            } else if sess.addon != KeyboardAddonTab::None {
+                sess.addon = KeyboardAddonTab::None;
+            } else {
+                self.set_soft_keyboard(false);
+                self.active_session = None;
+            }
+        } else if self.main_tab != MainTab::Vault {
+            self.main_tab = MainTab::Vault;
+        } else {
+            self.vault_section = VaultSection::Hosts;
+        }
+    }
+}
+
+#[cfg(test)]
+#[path = "pages_tests.rs"]
+mod tests;

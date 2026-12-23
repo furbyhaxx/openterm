@@ -287,3 +287,8 @@ pub(crate) fn toggle_row(
                 ),
         )
 }
+
+/// The pages this feature owns.
+pub fn page(_s: &State, _page: crate::state::pages::Page, _ui: &crate::theme::Ui) -> El {
+    el()
+}

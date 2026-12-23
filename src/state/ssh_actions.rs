@@ -3,17 +3,17 @@ use std::time::Duration;
 
 use chrono::Utc;
 use hobel::Tx;
-use openterm_core::{parse_quick_connect, Host, PortForwardRule, SessionLog, ZellijPolicy};
+use openterm_core::{parse_quick_connect, Host, PortForwardRule, ZellijPolicy};
 use openterm_ssh::{
     connect_and_run_pty, scan_subnet_ssh, spawn_port_forward, sync_vault_over_ssh, HostKeyVerdict,
-    SftpClient, SshAuthMethod, SshCommand, SshConnectSpec, SshEvent,
+    SshAuthMethod, SshCommand, SshConnectSpec, SshEvent,
 };
 use openterm_term::TermEvent;
 use tokio::sync::mpsc;
 use uuid::Uuid;
 
 use super::types::{
-    make_known_host, ActiveForward, ConnectionStatus, MainTab, PendingHostKeyPrompt,
+    make_known_host, ActiveForward, ConnectionStatus, PendingHostKeyPrompt,
     PendingPasswordPrompt, SubmittedPassword, TerminalSession,
 };
 use super::State;
@@ -198,7 +198,8 @@ impl State {
         let spec = self.build_connect_spec(&host, u32::from(cols), u32::from(rows));
         sess.last_spec = Some(spec.clone());
         self.sessions.push(sess);
-        self.active_session = Some(session_id);
+        self.show_session(session_id);
+        self.remember_open_hosts();
 
         self.spawn_session_transport(session_id, spec);
         tx.instant();
@@ -439,23 +440,7 @@ impl State {
                     && !auth_or_key_fail
                     && reason != "exit 0";
                 if self.vault.settings.save_session_logs && !log_content.trim().is_empty() {
-                    self.vault.session_logs.insert(
-                        0,
-                        SessionLog {
-                            id: Uuid::new_v4(),
-                            host_id,
-                            host_label,
-                            started_at,
-                            ended_at: Some(Utc::now()),
-                            bookmarked: false,
-                            comment: String::new(),
-                            content: log_content,
-                        },
-                    );
-                    if self.vault.session_logs.len() > 50 {
-                        self.vault.session_logs.truncate(50);
-                    }
-                    self.persist_vault();
+                    self.keep_session_log(host_id, host_label, started_at, log_content);
                 }
                 if want_reconnect {
                     self.schedule_reconnect(session_id);
@@ -541,85 +526,6 @@ impl State {
             self.persist_vault();
         }
         self.session_passwords.insert(host_id, sub.password);
-    }
-
-    pub fn handle_open_url(&mut self, url: &str, tx: &mut Tx) {
-        if url.starts_with("ssh://") || url.starts_with("sftp://") {
-            self.edits.quick_connect = hobel::TextEdit::new(url);
-            if let Ok(target) = parse_quick_connect(url) {
-                let mut h = Host::new(target.hostname.clone(), target.hostname);
-                h.port = target.port;
-                h.username = target.username.unwrap_or_else(|| "root".into());
-                let hid = h.id;
-                self.vault.hosts.push(h);
-                self.persist_vault();
-                if target.protocol == "sftp" {
-                    self.open_sftp_for_host(hid);
-                } else {
-                    self.connect_host(hid, tx);
-                }
-                return;
-            }
-        }
-        self.toast = Some(format!("Opened link: {url}"));
-    }
-
-    pub fn handle_received_share(&mut self, shared: hobel::SharedContent, _tx: &mut Tx) {
-        if let Some(txt) = shared.text() {
-            if let Some(sess) = self.active_session_mut() {
-                let bytes = openterm_term::encode_paste(txt, sess.term.bracketed_paste());
-                sess.send_bytes(bytes);
-                self.toast = Some("Pasted shared text.".into());
-            } else {
-                self.edits.quick_connect = hobel::TextEdit::new(txt);
-                self.main_tab = MainTab::Connections;
-            }
-        } else if let Some(first) = shared.files().first() {
-            let name = first.name().to_owned();
-            let name = if name.is_empty() { "shared.bin".into() } else { name };
-            let bytes = match first.read_bytes() {
-                Ok(b) => b,
-                Err(e) => {
-                    self.toast = Some(format!("Share read failed: {e}"));
-                    return;
-                }
-            };
-            let Some(host_id) = self.active_session_ref().and_then(|s| s.host_id) else {
-                self.toast = Some("Open an SSH session first to upload shared files.".into());
-                return;
-            };
-            let Some(host) = self.vault.hosts.iter().find(|h| h.id == host_id).cloned() else {
-                return;
-            };
-            let (Some(rt), Some(handle)) = (self.rt.clone(), self.handle.clone()) else {
-                return;
-            };
-            let spec = self.build_connect_spec(&host, 80, 24);
-            let sess_id = self.active_session;
-            rt.spawn(async move {
-                let res = async {
-                    let client = SftpClient::connect(&spec).await?;
-                    client.upload_temp_file(&name, &bytes).await
-                }
-                .await;
-                handle.update_if(move |state, _| {
-                    match res {
-                        Ok(remote_path) => {
-                            if let Some(sid) = sess_id
-                                && let Some(s) = state.sessions.iter().find(|x| x.id == sid) {
-                                    let q = openterm_zellij::shell_quote(&remote_path);
-                                    s.send_bytes(format!("{q} ").into_bytes());
-                                }
-                            state.toast = Some(format!("Uploaded {remote_path}"));
-                        }
-                        Err(e) => {
-                            state.toast = Some(format!("Upload failed: {e}"));
-                        }
-                    }
-                    true
-                });
-            });
-        }
     }
 
     pub fn start_port_forward(&mut self, rule: PortForwardRule) {

@@ -1,17 +1,72 @@
 use chrono::Utc;
 use openterm_core::{
-    ForwardKind, Group, Host, HostOsIcon, KeyKind, PortForwardRule, SessionLog, SshKeyRecord,
+    AppearanceMode, ForwardKind, Group, Host, HostOsIcon, KeyKind, PortForwardRule, SessionLog, SshKeyRecord,
     ZellijPolicy,
 };
 use openterm_ssh::{SftpEntry, TransferDirection, TransferProgress, TransferStatus};
 use openterm_zellij::{ZellijInputMode, ZellijPane, ZellijSession, ZellijTab};
 use uuid::Uuid;
 
-use super::types::{ConnectionStatus, MainTab, SftpTab, TerminalSession};
-use super::State;
+use super::types::{ConnectionStatus, MainTab, SftpTab, TerminalSession, VaultSection};
+use super::{State, VaultGate};
 
-/// Populates a realistic preview scene for headless screenshot testing (`--scene`).
-pub fn apply_scene(state: &mut State, scene: &str) {
+/// Screens for `--scene <name>`: sample data plus the view that is open. They follow `--theme`.
+pub const SCENES: &[(&str, fn(&mut State))] = &[
+    ("vault", sample),
+    ("empty", |s| {
+        s.demo_scene = true;
+        s.vault.settings.appearance = AppearanceMode::System;
+    }),
+    ("terminal", |s| {
+        sample(s);
+        s.active_session = s.sessions.first().map(|x| x.id);
+    }),
+    ("connections", |s| tab(s, MainTab::Connections)),
+    ("sftp", |s| tab(s, MainTab::Sftp)),
+    ("settings", |s| tab(s, MainTab::Settings)),
+    ("keychain", |s| section(s, VaultSection::Keychain)),
+    ("snippets", |s| section(s, VaultSection::Snippets)),
+    ("forwards", |s| section(s, VaultSection::PortForwards)),
+    ("logs", |s| section(s, VaultSection::Logs)),
+    ("lock", |s| {
+        sample(s);
+        s.gate = VaultGate::Locked(Some("Fingerprint not recognised.".into()));
+    }),
+    ("unreadable", |s| {
+        sample(s);
+        s.gate = VaultGate::Unreadable("The key for this vault is missing.".into());
+    }),
+    ("confirm", |s| {
+        sample(s);
+        s.ask_start_fresh();
+    }),
+    ("notices", |s| {
+        sample(s);
+        s.notify("Connect to a host first, then share the text again.");
+        s.notify_error("The vault could not be saved: no space left on device");
+    }),
+];
+
+#[cfg(test)]
+pub fn apply_scene(state: &mut State, name: &str) {
+    let scene = SCENES.iter().find(|(n, _)| *n == name).expect("a scene with this name");
+    scene.1(state);
+}
+
+fn tab(s: &mut State, tab: MainTab) {
+    sample(s);
+    s.main_tab = tab;
+}
+
+fn section(s: &mut State, section: VaultSection) {
+    sample(s);
+    s.vault_section = section;
+}
+
+/// A realistic set of hosts, keys, sessions and transfers.
+fn sample(state: &mut State) {
+    state.demo_scene = true;
+    state.vault.settings.appearance = AppearanceMode::System;
     let prod_id = Uuid::new_v4();
     let lab_id = Uuid::new_v4();
     state.vault.groups = vec![
@@ -237,7 +292,6 @@ up 4 days, 11 hours, 23 minutes\r\n\
         }
         sess.term.feed(b"\r\n\r\n\r\n\r\n\r\n\r\n\x1b[1;32m>\x1b[0m cargo check --workspace\r\n\x1b[32m    Finished\x1b[0m `dev` profile in 3.24s\r\n\x1b[1;32m>\x1b[0m ");
     }
-    let sess_id = sess.id;
     state.sessions.push(sess);
 
     state.sftp_tabs.push(SftpTab {
@@ -305,36 +359,6 @@ up 4 days, 11 hours, 23 minutes\r\n\
         total_bytes: 4820,
         status: TransferStatus::Done,
     });
-
-    match scene {
-        "terminal" => {
-            state.active_session = Some(sess_id);
-        }
-        "connections" => {
-            state.main_tab = MainTab::Connections;
-        }
-        "sftp" => {
-            state.main_tab = MainTab::Sftp;
-        }
-        "settings" => {
-            state.main_tab = MainTab::Settings;
-        }
-        "keychain" => {
-            state.main_tab = MainTab::Vault;
-            state.vault_section = super::types::VaultSection::Keychain;
-        }
-        "snippets" => {
-            state.main_tab = MainTab::Vault;
-            state.vault_section = super::types::VaultSection::Snippets;
-        }
-        "forwards" => {
-            state.main_tab = MainTab::Vault;
-            state.vault_section = super::types::VaultSection::PortForwards;
-        }
-        _ => {
-            state.main_tab = MainTab::Vault;
-        }
-    }
 }
 
 fn demo_pane(id: &str, tab_id: u64, title: &str, command: &str, focused: bool, floating: bool) -> ZellijPane {

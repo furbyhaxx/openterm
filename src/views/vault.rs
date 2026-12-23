@@ -489,3 +489,8 @@ fn cta(key: &'static str, label: &'static str, primary: bool, p: &Palette) -> El
                 .color(if primary { p.accent_text } else { p.text }),
         )
 }
+
+/// The pages this feature owns.
+pub fn page(_s: &State, _page: crate::state::pages::Page, _ui: &crate::theme::Ui) -> El {
+    el()
+}

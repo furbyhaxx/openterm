@@ -46,7 +46,7 @@ fn empty_vault_leads_to_the_wizard_and_hides_the_local_path_off_desktop() {
     app.tap_key("empty-import-server");
     app.settle();
 
-    assert!(app.state().import_wizard.open);
+    assert!(app.state().import_wizard_open());
     assert!(app.find_key("iw-host").is_some(), "the connect form is showing");
     assert!(app.find_key("iw-src-device").is_none());
     assert_accessible(&app, "connect step");
@@ -226,12 +226,12 @@ fn settings_sync_section_leads_to_the_wizard_and_back_returns() {
 
     app.tap_key("sync-import-server");
     app.settle();
-    assert!(app.state().import_wizard.open);
+    assert!(app.state().import_wizard_open());
     assert!(app.find_key("iw-host").is_some());
 
     app.tap_key("iw-back");
     app.settle();
-    assert!(!app.state().import_wizard.open);
+    assert!(!app.state().import_wizard_open());
     assert!(app.find_key("sync-import-server").is_some(), "back returns to Settings");
 }
 
