@@ -3,8 +3,8 @@ use hobel::{col, row, text, El};
 use crate::state::library_ui::SnippetPrompt;
 use crate::state::State;
 use crate::theme::Ui;
-use crate::views::modals::backdrop;
-use crate::views::ui::{button, form_field, ts, Tone};
+use crate::views::modals::frame::{card, scrim};
+use crate::views::ui::{button, form_field, ts, vscroll, Tone};
 
 /// The values a snippet asks for before it goes to its terminal.
 pub fn snippet_prompt_modal(prompt: &SnippetPrompt, ui: &Ui) -> El {
@@ -23,17 +23,8 @@ pub fn snippet_prompt_modal(prompt: &SnippetPrompt, ui: &Ui) -> El {
             .build(),
         );
     }
-    backdrop(
-        col()
-            .key("snippet-prompt")
-            .w_full()
-            .max_w(440.0)
-            .padding(20.0)
-            .radius(18.0)
-            .fill(ui.surface)
-            .gap(14.0)
-            .role("dialog")
-            .label(format!("{verb} {}", prompt.label))
+    scrim(
+        card("snippet-prompt", format!("{verb} {}", prompt.label), ui)
             .on_escape(|s: &mut State, _| s.library.snippets.prompt = None)
             .child(text(format!("{verb}: {}", prompt.label)).font(ts(18.0, 700.0)).color(ui.text))
             .child(
@@ -41,7 +32,7 @@ pub fn snippet_prompt_modal(prompt: &SnippetPrompt, ui: &Ui) -> El {
                     .font(ts(13.0, 400.0))
                     .color(ui.text_muted),
             )
-            .child(fields)
+            .child(vscroll(fields.min_h(0.0)))
             .child(
                 row()
                     .w_full()
@@ -57,5 +48,6 @@ pub fn snippet_prompt_modal(prompt: &SnippetPrompt, ui: &Ui) -> El {
                             .on_press(|s: &mut State| s.submit_snippet_prompt()),
                     ),
             ),
+        ui,
     )
 }

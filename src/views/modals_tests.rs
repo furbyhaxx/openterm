@@ -72,6 +72,10 @@ fn a_changed_host_key_is_only_trusted_by_an_explicit_tap() {
     app.settle();
     assert!(app.state().host_key_prompt.is_some(), "a tap beside the dialog must not decide");
     assert!(answer.try_recv().is_err());
+    let tab = app.state().main_tab;
+    app.tap_key("bottom-tab/Settings");
+    app.settle();
+    assert_eq!(app.state().main_tab, tab, "nothing behind the dialog takes a tap");
 
     app.press_key(Key::Escape);
     app.settle();

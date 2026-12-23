@@ -271,7 +271,7 @@ pub fn connection_notice(sess: &TerminalSession, ui: &Ui) -> Option<El> {
             icon_el(&icons::ALERT_CIRCLE, 22.0, ui.danger),
             "Connection failed".into(),
             sess.status_text.clone(),
-            vec![reconnect("Reconnect"), close()],
+            vec![reconnect("Try again"), close()],
         ),
         ConnectionStatus::Closed => (
             icon_el(&icons::UNLINK, 22.0, ui.text_muted),

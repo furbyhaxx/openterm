@@ -1,15 +1,15 @@
 //! The dialogs that sit above the whole app: the connection prompts, the snippet prompt and the
 //! Zellij dialogs. Hosts, keys and other forms are pages, not dialogs.
 
-mod frame;
+pub(crate) mod frame;
 mod host_key;
 mod password;
 mod update;
 
-use hobel::{el, El};
+use hobel::El;
 
 use crate::state::State;
-use crate::theme::{hexa, Ui};
+use crate::theme::Ui;
 
 pub use update::update_banner;
 
@@ -26,17 +26,6 @@ pub fn active_modal(s: &State, ui: &Ui) -> Option<El> {
     }
 
     None
-}
-
-pub(crate) fn backdrop(inner: El) -> El {
-    el().key("modal-backdrop")
-        .absolute(0.0, 0.0)
-        .w_full()
-        .h_full()
-        .fill(hexa(0x000000, 165))
-        .center()
-        .padding(16.0)
-        .child(inner)
 }
 
 #[cfg(test)]
