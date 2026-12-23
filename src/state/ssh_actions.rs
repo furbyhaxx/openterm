@@ -225,6 +225,7 @@ impl State {
             }
             let (cmd_tx, cmd_rx) = mpsc::channel::<SshCommand>(64);
             let (ev_tx, mut ev_rx) = mpsc::channel::<SshEvent>(256);
+            let close = cmd_tx.downgrade();
             sess.cmd_tx = Some(cmd_tx);
             sess.status = ConnectionStatus::Connecting;
             sess.status_text = if sess.reconnect_attempt > 0 {
@@ -235,7 +236,9 @@ impl State {
             sess.last_spec = Some(spec.clone());
 
             rt.spawn(async move {
-                connect_and_run_pty(spec, cmd_rx, ev_tx).await;
+                crate::session_service::run_session(
+                    spec.host.clone(), close, ev_tx.clone(), connect_and_run_pty(spec, cmd_rx, ev_tx),
+                ).await;
             });
 
             rt.spawn(async move {
@@ -248,7 +251,7 @@ impl State {
     }
 
     pub fn reconnect_session(&mut self, session_id: Uuid, tx: &mut Tx) {
-        let info = self.sessions.iter_mut().find(|s| s.id == session_id).map(|sess| {
+        let info = self.sessions.iter_mut().find(|s| s.id == session_id && s.last_spec.is_some()).map(|sess| {
             sess.user_closed = false;
             sess.auto_reconnect = true;
             sess.reconnect_attempt = 0;
@@ -270,21 +273,24 @@ impl State {
         }
     }
 
-    pub fn check_dropped_sessions(&mut self, tx: &mut Tx) {
+    pub fn check_dropped_sessions(&mut self, tx: &mut Tx) -> bool {
         let to_reconnect: Vec<Uuid> = self
             .sessions
             .iter()
             .filter(|s| {
                 !s.user_closed
                     && s.auto_reconnect
+                    && s.reconnect_attempt > 0
                     && s.cmd_tx.is_none()
                     && matches!(s.status, ConnectionStatus::Closed | ConnectionStatus::Error)
             })
             .map(|s| s.id)
             .collect();
+        let changed = !to_reconnect.is_empty();
         for sid in to_reconnect {
             self.reconnect_session(sid, tx);
         }
+        changed
     }
 
     fn schedule_reconnect(&mut self, session_id: Uuid) {
@@ -439,6 +445,9 @@ impl State {
                     && sess.auto_reconnect
                     && !auth_or_key_fail
                     && reason != "exit 0";
+                if !want_reconnect {
+                    sess.reconnect_attempt = 0;
+                }
                 if self.vault.settings.save_session_logs && !log_content.trim().is_empty() {
                     self.keep_session_log(host_id, host_label, started_at, log_content);
                 }
@@ -545,7 +554,7 @@ impl State {
         });
         let spec = self.build_connect_spec(&host, 80, 24);
         rt.spawn(async move {
-            let res = spawn_port_forward(spec, rule).await;
+            let res = spawn_port_forward(spec, rule).await.map(crate::session_service::ManagedForward::new);
             handle.update_if(move |state, _| {
                 if let Some(f) = state.active_forwards.iter_mut().find(|f| f.rule.id == rule_id) {
                     match res {

@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=OpenTerm
+Comment=Open local terminals, SSH sessions and SFTP files
+Exec=openterm %u
+Icon=dev.rune.app_openterm
+Terminal=false
+Categories=System;TerminalEmulator;Network;
+MimeType=x-scheme-handler/ssh;x-scheme-handler/sftp;x-scheme-handler/openterm;

@@ -1,0 +1,11 @@
+[package]
+name = "openterm-pty"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[target.'cfg(target_os = "linux")'.dependencies]
+rustix = { version = "1", features = ["process", "pty", "termios"] }
+openterm-ssh.workspace = true
+tokio = { workspace = true, features = ["process"] }

@@ -24,8 +24,11 @@ fn describe(target: &QuickConnectTarget) -> String {
 }
 
 impl State {
-    pub fn handle_open_url(&mut self, url: &str, _tx: &mut Tx) {
+    pub fn handle_open_url(&mut self, url: &str, tx: &mut Tx) {
         if url.starts_with("openterm:") {
+            if !crate::app_shortcuts::handle(self, url, tx) {
+                self.notify_error("This OpenTerm link is invalid.");
+            }
             return;
         }
         let target = match parse_quick_connect(url) {
@@ -141,10 +144,10 @@ impl State {
         let spec = self.build_connect_spec(&host, 80, 24);
         self.notify(format!("Uploading {name}"));
         rt.spawn(async move {
-            let uploaded = async {
+            let uploaded = crate::session_service::during_transfer(async {
                 let client = SftpClient::connect(&spec).await?;
                 client.upload_temp_file(&name, &bytes).await
-            }
+            })
             .await;
             handle.update_if(move |s, _| {
                 match uploaded {

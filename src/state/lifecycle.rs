@@ -49,7 +49,7 @@ pub fn lock_supported() -> bool {
 
 impl State {
     pub fn on_ready(&mut self, handle: AppHandle<State>, _tx: &mut Tx) {
-        self.handle = Some(handle);
+        self.handle = Some(handle.clone());
         if self.rt.is_none()
             && let Ok(rt) = tokio::runtime::Builder::new_multi_thread()
                 .worker_threads(2)
@@ -59,6 +59,7 @@ impl State {
             self.rt = Some(Arc::new(rt));
         }
         if !self.demo_scene {
+            crate::platform_events::init(self, handle);
             self.load_vault();
         }
     }
@@ -116,6 +117,7 @@ impl State {
         if let Some(v) = vault {
             self.vault = *v;
         }
+        crate::app_shortcuts::refresh(&self.vault);
         self.updater.enabled = self.vault.settings.auto_update_enabled;
         self.edits.sync_path = TextEdit::new(&self.vault.sync.remote_path);
         self.restore_staged_update();

@@ -6,7 +6,7 @@ use openterm_core::{
     ForwardKind, HostOsIcon, KeyKind, KnownHostEntry, PortForwardRule, ZellijPolicy,
 };
 use openterm_ssh::{
-    ForwardHandle, HostKeyPromptInfo, HostKeyVerdict, PasswordPromptInfo, SftpEntry, SshCommand,
+    HostKeyPromptInfo, HostKeyVerdict, PasswordPromptInfo, SftpEntry, SshCommand,
     TransferProgress,
 };
 use openterm_term::{KeyModState, OpenTerm};
@@ -225,7 +225,7 @@ pub enum SftpViewMode {
 
 pub struct ActiveForward {
     pub rule: PortForwardRule,
-    pub handle: Option<ForwardHandle>,
+    pub handle: Option<crate::session_service::ManagedForward>,
     pub status: String,
     pub active: bool,
 }
