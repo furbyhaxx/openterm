@@ -39,6 +39,8 @@ pub struct HostKeyChecker {
     pub banner_tx: Option<mpsc::Sender<String>>,
     pub auto_trust_unknown: bool,
     pub(crate) remote: Option<crate::forward::RemoteListener>,
+    /// Answers the server's agent requests from the agent behind `$SSH_AUTH_SOCK`.
+    pub forward_agent: bool,
 }
 
 impl HostKeyChecker {
@@ -63,7 +65,8 @@ impl HostKeyChecker {
     }
 }
 
-// russh accepts these server-initiated channels by default. OpenTerm requests none of them.
+// russh accepts these server-initiated channels by default. OpenTerm requests none of them;
+// the agent channel has its own handler below because a terminal can ask for it.
 macro_rules! reject_channel {
     ($method:ident $(, $field:ty)*) => {
         async fn $method(
@@ -83,7 +86,6 @@ impl russh::client::Handler for HostKeyChecker {
     type Error = russh::Error;
 
     reject_channel!(server_channel_open_session);
-    reject_channel!(server_channel_open_agent_forward);
     reject_channel!(server_channel_open_x11, &str, u32);
     reject_channel!(server_channel_open_direct_tcpip, &str, u32, &str, u32);
     reject_channel!(server_channel_open_direct_streamlocal, &str);
@@ -164,6 +166,30 @@ impl russh::client::Handler for HostKeyChecker {
 
         // Fail closed when no interactive prompt channel is wired and auto_trust_unknown is false.
         Ok(false)
+    }
+
+    async fn server_channel_open_agent_forward(
+        &mut self,
+        channel: russh::Channel<russh::client::Msg>,
+        reply: russh::client::ChannelOpenHandle,
+        _session: &mut russh::client::Session,
+    ) -> Result<(), Self::Error> {
+        let socket = self.forward_agent.then(|| std::env::var_os("SSH_AUTH_SOCK")).flatten();
+        let Some(socket) = socket else {
+            reply.reject(russh::ChannelOpenFailure::AdministrativelyProhibited).await;
+            return Ok(());
+        };
+        match tokio::net::UnixStream::connect(socket).await {
+            Ok(mut agent) => {
+                reply.accept().await;
+                tokio::spawn(async move {
+                    let mut stream = channel.into_stream();
+                    let _ = tokio::io::copy_bidirectional(&mut agent, &mut stream).await;
+                });
+            }
+            Err(_) => reply.reject(russh::ChannelOpenFailure::ConnectFailed).await,
+        }
+        Ok(())
     }
 
     async fn auth_banner(

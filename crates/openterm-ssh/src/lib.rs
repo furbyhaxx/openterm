@@ -6,6 +6,7 @@ pub mod forward;
 pub mod remote_import;
 pub mod session;
 pub mod sftp;
+pub mod socks5;
 pub mod sync;
 pub mod zellij;
 
@@ -58,5 +59,6 @@ pub use session::{
     SshEvent,
 };
 pub use sftp::{SftpClient, SftpEntry, TransferDirection, TransferStatus};
+pub use socks5::parse_proxy_address;
 pub use sync::{sync_vault_over_ssh, SyncOutcome};
 pub use zellij::{exec_capture, EventsEnd, ExecCapture, ZellijNotice};
