@@ -97,6 +97,7 @@ fn merging_a_new_vault_keeps_edited_snippets_and_the_settings_of_this_device() {
     });
 
     let (merged, report) = merge_vaults(&local, &remote, true);
+    local.snippets.sort_by_key(|s| s.id);
     assert_eq!(merged.snippets, local.snippets);
     assert_eq!(merged.settings, local.settings);
     assert_eq!((report.snippets_merged, report.known_hosts_added), (0, 1));
