@@ -8,6 +8,7 @@ use hobel::Tx;
 use super::State;
 
 const INFO_SECS: f64 = 3.5;
+const SECRET_ON_CLIPBOARD: std::time::Duration = std::time::Duration::from_secs(30);
 const ERROR_SECS: f64 = 8.0;
 const UNDO_SECS: f64 = 7.0;
 const MAX_NOTICES: usize = 3;
@@ -101,6 +102,24 @@ impl State {
     pub fn notify_error(&mut self, text: impl Into<String>) {
         self.notices
             .push(NoticeKind::Error, text.into(), ERROR_SECS, None);
+    }
+
+    /// Copies `text` and says `done`, such as "Public key copied".
+    pub fn copy_text(&mut self, text: impl Into<String>, done: impl Into<String>, tx: &mut Tx) {
+        tx.copy(text);
+        self.notify_success(done);
+    }
+
+    /// Copies a password or private key. With the setting on, it stays out of clipboard histories
+    /// and leaves the clipboard by itself.
+    pub fn copy_secret(&mut self, text: impl Into<String>, what: &str, tx: &mut Tx) {
+        if self.vault.settings.sensitive_clipboard {
+            tx.copy_secret(text, SECRET_ON_CLIPBOARD);
+            let secs = SECRET_ON_CLIPBOARD.as_secs();
+            self.notify_success(format!("{what} copied. It is cleared in {secs} seconds."));
+        } else {
+            self.copy_text(text, format!("{what} copied."), tx);
+        }
     }
 
     /// A notice with a button, such as "Host deleted" with Undo.
