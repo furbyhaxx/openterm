@@ -170,7 +170,7 @@ pub fn zellij_panel(sess: &TerminalSession, ui: &Ui) -> El {
                 .on_press(move |st: &mut State| st.zellij_refresh(sid)),
         );
     }
-    panel = panel.child(chip_grid(top));
+    panel = panel.child(row().w_full().gap(6.0).children(top.into_iter().map(|chip| chip.grow(1.0))));
 
     if z.active_session.is_none() || !z.events_connected {
         return panel;

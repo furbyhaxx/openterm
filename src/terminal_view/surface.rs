@@ -12,7 +12,7 @@ use super::metrics::{font_size_of, Metrics};
 use super::rows::{build_rows, Paint};
 use super::view_state::LinkMenu;
 use super::{gestures, input, motion, popup, selection};
-use crate::state::{State, TerminalSession};
+use crate::state::{ConnectionStatus, State, TerminalSession};
 use crate::theme::{hex, palette, Palette};
 use crate::views::ui::{border_bottom, icon_el, mono, ts, TOUCH};
 
@@ -200,7 +200,8 @@ fn cursor_element(sess: &TerminalSession, shape: CursorShapeKind, m: Metrics, co
         .h(h)
         .live_opacity(sess.view.blink.live())
         .a11y_hidden();
-    Some(if shape == CursorShapeKind::Block && !sess.view.window_focused {
+    let inactive = !sess.view.window_focused || sess.status != ConnectionStatus::Connected;
+    Some(if shape == CursorShapeKind::Block && inactive {
         at.border(1.0, color)
     } else {
         at.fill(color.alpha(CURSOR_ALPHA))
@@ -276,17 +277,14 @@ fn reading_pill(sess: &TerminalSession, p: &Palette, touch: bool) -> Option<El> 
         .label(label.clone())
         .child(icon_el(&icons::ARROW_DOWN, 16.0, p.accent))
         .child(text(label).font(ts(13.0, 600.0)).color(p.text));
-    Some(
-        col()
-            .key(format!("term-pill-dock/{id}"))
-            .absolute(0.0, 0.0)
-            .w_full()
-            .h_full()
-            .justify_end()
-            .items_center()
-            .pb(PILL_GAP)
-            .child(pill),
-    )
+    let dock = col()
+        .key(format!("term-pill-dock/{id}"))
+        .absolute(0.0, 0.0)
+        .w_full()
+        .h_full()
+        .justify_end()
+        .pb(PILL_GAP);
+    Some(if touch { dock.items_start().pl(PILL_GAP) } else { dock.items_center() }.child(pill))
 }
 
 /// The font size and grid a pinch lands on, centred at the top of the terminal.

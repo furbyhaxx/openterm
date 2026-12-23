@@ -11,6 +11,7 @@ pub mod sftp_actions;
 pub mod shortcuts;
 pub mod ssh_actions;
 pub mod terminal_actions;
+pub mod terminal_demo;
 pub mod terminal_menu;
 pub mod types;
 pub mod updater_actions;

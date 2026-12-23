@@ -21,7 +21,7 @@ pub use metrics::{MAX_FONT_SIZE, MIN_FONT_SIZE};
 pub use motion::{note_activity, on_focus, on_modifiers, poll};
 pub use rows::resolve_color;
 pub use surface::build_terminal_surface;
-pub use view_state::TerminalViewState;
+pub use view_state::{LinkMenu, TerminalViewState};
 
 #[cfg(test)]
 mod terminal_view_tests;

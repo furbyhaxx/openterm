@@ -8,6 +8,7 @@ use openterm_zellij::{ZellijInputMode, ZellijPane, ZellijSession, ZellijTab};
 use uuid::Uuid;
 
 use super::overlays::Prompt;
+use super::terminal_demo;
 use super::types::{ConnectionStatus, MainTab, SftpTab, TerminalSession, VaultSection};
 use super::{State, VaultGate};
 
@@ -22,6 +23,14 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
         sample(s);
         s.active_session = s.sessions.first().map(|x| x.id);
     }),
+    ("terminal-connecting", terminal_demo::connecting),
+    ("terminal-failed", terminal_demo::failed),
+    ("terminal-closed", terminal_demo::closed),
+    ("terminal-search", terminal_demo::search),
+    ("terminal-newlines", terminal_demo::newlines),
+    ("terminal-link", terminal_demo::link),
+    ("terminal-zellij", terminal_demo::zellij),
+    ("terminal-tools", terminal_demo::tools),
     ("connections", |s| tab(s, MainTab::Connections)),
     ("sftp", |s| tab(s, MainTab::Sftp)),
     ("settings", |s| tab(s, MainTab::Settings)),

@@ -4,7 +4,7 @@
 
 use hobel::{col, el, row, Cx, El, Tx};
 
-use crate::state::{KeyboardAddonTab, State, TerminalSession};
+use crate::state::{ConnectionStatus, KeyboardAddonTab, State, TerminalSession};
 use crate::theme::Ui;
 use crate::views::key_bar::extra_key_bar;
 use crate::views::terminal_header::{connection_notice, header, search_bar};
@@ -79,6 +79,7 @@ fn terminal_area(s: &State, sess: &TerminalSession, cx: &Cx<State>, ui: &Ui) -> 
             tx.live_only();
         });
     if ui.touch
+        && sess.status == ConnectionStatus::Connected
         && let Some(stick) = crate::views::joystick::overlay(s, sess, ui)
     {
         area = area.child(stick);

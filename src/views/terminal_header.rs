@@ -306,7 +306,7 @@ pub fn connection_notice(sess: &TerminalSession, ui: &Ui) -> Option<El> {
         .padding(16.0)
         .gap(14.0)
         .radius(16.0)
-        .fill(ui.surface_elevated)
+        .fill(ui.surface)
         .border(1.0, ui.border)
         .role("status")
         .label(format!("{}: {}", sess.title, sess.status.word()))
