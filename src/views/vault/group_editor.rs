@@ -7,7 +7,7 @@ use crate::state::hosts_ui::ZellijMode;
 use crate::state::State;
 use crate::theme::Ui;
 use crate::views::host_editor::parts::{section, theme_cards};
-use crate::views::ui::{button, form_field, page, page_header, pick_field, ts, Tone};
+use crate::views::ui::{button, form_field, page, editor_header, pick_field, ts, Tone};
 
 pub fn group_editor_page(s: &State, ui: &Ui) -> El {
     let form = &s.hosts_ui.group;
@@ -19,10 +19,10 @@ pub fn group_editor_page(s: &State, ui: &Ui) -> El {
         1 => "1 host".to_owned(),
         n => format!("{n} hosts"),
     });
-    let header = page_header(
+    let header = editor_header(
         title,
         detail,
-        vec![button("group-save", "Save", Tone::Primary, ui).on_press(|s: &mut State| s.save_group())],
+        button("group-save", "Save", Tone::Primary, ui).on_press(|s: &mut State| s.save_group()),
         ui,
     );
 

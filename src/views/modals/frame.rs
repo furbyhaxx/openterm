@@ -3,6 +3,7 @@
 use hobel::{col, El};
 
 use crate::theme::Ui;
+use crate::views::ui::vscroll;
 
 /// Dims the screen and centres `inner`; the dialog sits above the soft keyboard because the
 /// frame reserves its height.
@@ -19,13 +20,14 @@ pub(crate) fn scrim(inner: El, ui: &Ui) -> El {
 }
 
 /// The card of a dialog: a surface with a title area and room for content. While it is up,
-/// nothing behind it takes a tap, a key or focus.
+/// nothing behind it takes a tap, a key or focus. It scrolls where the screen is lower than it is,
+/// as on a phone held sideways.
 pub(crate) fn card(key: &'static str, label: impl Into<String>, ui: &Ui) -> El {
-    col()
-        .key(key)
+    vscroll(col().key(key))
         .w_full()
         .max_w(440.0)
         .min_h(0.0)
+        .shrink()
         .padding(20.0)
         .radius(18.0)
         .fill(ui.surface)

@@ -10,7 +10,7 @@ use hobel::El;
 use crate::state::hosts_ui::HostFormErrors;
 use crate::state::State;
 use crate::theme::Ui;
-use crate::views::ui::{button, fact, group, page, page_header, Tone};
+use crate::views::ui::{button, fact, group, page, editor_header, Tone};
 
 pub fn host_editor_page(s: &State, ui: &Ui) -> El {
     let form = &s.hosts_ui.host;
@@ -22,10 +22,10 @@ pub fn host_editor_page(s: &State, ui: &Ui) -> El {
         Some(h) => ("Edit host", Some(h.label.clone())),
         None => ("New host", None),
     };
-    let header = page_header(
+    let header = editor_header(
         title,
         detail,
-        vec![button("he-save", "Save", Tone::Primary, ui).on_press_tx(|s: &mut State, tx| s.save_host(false, tx))],
+        button("he-save", "Save", Tone::Primary, ui).on_press_tx(|s: &mut State, tx| s.save_host(false, tx)),
         ui,
     );
     let mut body = vec![

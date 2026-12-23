@@ -4,14 +4,14 @@ use hobel_icons as icons;
 use crate::state::State;
 use crate::theme::Ui;
 use crate::views::ui::{
-    button, callout, card, form_field, icon_text_button, page, page_header, pick_field, BadgeTone, Tone,
+    button, callout, card, form_field, icon_text_button, page, editor_header, pick_field, BadgeTone, Tone,
 };
 
 pub fn login_editor_page(s: &State, ui: &Ui) -> El {
     let ed = &s.library.keys.login;
     let existing = ed.existing;
     let save = button("login-save", "Save", Tone::Primary, ui).on_press(|s: &mut State| s.save_login());
-    let header = page_header(if existing.is_some() { "Edit login" } else { "New login" }, None, vec![save], ui);
+    let header = editor_header(if existing.is_some() { "Edit login" } else { "New login" }, None, save, ui);
 
     let key_label = ed
         .key_id

@@ -851,6 +851,11 @@ pub fn page_header(title: impl Into<String>, detail: Option<String>, actions: Ve
         .children(actions)
 }
 
+/// Bar of an editor page. Its solid button ends where the cards below it end.
+pub fn editor_header(title: impl Into<String>, detail: Option<String>, save: El, ui: &Ui) -> El {
+    page_header(title, detail, vec![save], ui).pr(GUTTER)
+}
+
 /// Page body: bar on top, scrolling content under it, one centred column on wide windows.
 pub fn page(key: impl Into<String>, header: El, body: impl IntoIterator<Item = El>, ui: &Ui) -> El {
     let key = key.into();

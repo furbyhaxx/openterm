@@ -7,7 +7,7 @@ use crate::theme::Ui;
 use crate::views::library_parts::mono_area;
 use crate::views::ui::{
     button, callout, card, choice_row, enabled, form_field, group, icon_button, icon_text_button, list_row,
-    page, page_header, pick_field, ts, BadgeTone, Tone,
+    page, editor_header, pick_field, ts, BadgeTone, Tone,
 };
 
 pub fn key_editor_page(s: &State, ui: &Ui) -> El {
@@ -22,7 +22,7 @@ pub fn key_editor_page(s: &State, ui: &Ui) -> El {
     };
     let save = enabled(button("key-save", label, Tone::Primary, ui), !ed.busy)
         .on_press(|s: &mut State| s.save_key_editor());
-    let header = page_header(if generate { "New key" } else { "Import key" }, None, vec![save], ui);
+    let header = editor_header(if generate { "New key" } else { "Import key" }, None, save, ui);
 
     let mut body = Vec::new();
     if let Some(error) = &ed.error {

@@ -9,7 +9,7 @@ use crate::theme::Ui;
 use crate::views::library_parts::fact_row;
 use crate::views::ui::{
     button, callout, card, enabled, form_field, group, icon_button, icon_text_button, list_row, page,
-    page_header, section_label, spinner, ts, BadgeTone, Tone,
+    editor_header, page_header, section_label, spinner, ts, BadgeTone, Tone,
 };
 
 pub fn key_detail_page(s: &State, id: Uuid, ui: &Ui) -> El {
@@ -22,11 +22,13 @@ pub fn key_detail_page(s: &State, id: Uuid, ui: &Ui) -> El {
         );
     };
     let detail = &s.library.keys.detail;
-    let mut actions = Vec::new();
-    if detail.renamed().is_some() {
-        actions.push(button("key-rename-save", "Save", Tone::Primary, ui).on_press(|s: &mut State| s.rename_key()));
-    }
-    let header = page_header(key.label.clone(), Some(key.kind.label().to_owned()), actions, ui);
+    let kind = Some(key.kind.label().to_owned());
+    let header = if detail.renamed().is_some() {
+        let save = button("key-rename-save", "Save", Tone::Primary, ui).on_press(|s: &mut State| s.rename_key());
+        editor_header(key.label.clone(), kind, save, ui)
+    } else {
+        page_header(key.label.clone(), kind, Vec::new(), ui)
+    };
 
     let mut body = vec![
         card(ui).child(

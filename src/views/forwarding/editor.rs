@@ -6,7 +6,7 @@ use crate::state::library_ui::{kind_note, ForwardEditor, ForwardIssues, ForwardW
 use crate::state::State;
 use crate::theme::Ui;
 use crate::views::ui::{
-    button, callout, card, choice_row, form_field, group, icon_el, icon_text_button, mono, page, page_header,
+    button, callout, card, choice_row, form_field, group, icon_el, icon_text_button, mono, page, editor_header,
     pick_field, switch_row, ts, BadgeTone, Tone,
 };
 
@@ -21,7 +21,7 @@ pub fn forward_editor_page(s: &State, ui: &Ui) -> El {
         ForwardIssues::default()
     };
     let save = button("forward-save", "Save", Tone::Primary, ui).on_press(|s: &mut State| s.save_forward());
-    let header = page_header(if existing.is_some() { "Edit forward" } else { "New forward" }, None, vec![save], ui);
+    let header = editor_header(if existing.is_some() { "Edit forward" } else { "New forward" }, None, save, ui);
 
     let mut body = Vec::new();
     if s.vault.hosts.is_empty() {

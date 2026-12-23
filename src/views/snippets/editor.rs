@@ -6,7 +6,7 @@ use crate::state::State;
 use crate::theme::Ui;
 use crate::views::library_parts::mono_area;
 use crate::views::ui::{
-    badge, button, callout, card, form_field, icon_text_button, page, page_header, pick_field, ts, BadgeTone,
+    badge, button, callout, card, form_field, icon_text_button, page, editor_header, pick_field, ts, BadgeTone,
     Tone,
 };
 
@@ -14,7 +14,7 @@ pub fn snippet_editor_page(s: &State, ui: &Ui) -> El {
     let ed = &s.library.snippets.editor;
     let existing = ed.existing;
     let save = button("snippet-save", "Save", Tone::Primary, ui).on_press(|s: &mut State| s.save_snippet());
-    let header = page_header(if existing.is_some() { "Edit snippet" } else { "New snippet" }, None, vec![save], ui);
+    let header = editor_header(if existing.is_some() { "Edit snippet" } else { "New snippet" }, None, save, ui);
 
     let mut body = Vec::new();
     if let Some(error) = &ed.error {

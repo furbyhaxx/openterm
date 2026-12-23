@@ -168,3 +168,19 @@ fn a_picker_opened_by_touch_leaves_the_keyboard_closed() {
     let focused = app.elements().into_iter().find(|e| e.focused).and_then(|e| e.key);
     assert!(focused.is_some_and(|k| k.starts_with("pick/")), "a row has the focus, the search field has not");
 }
+
+#[test]
+fn tall_dialogs_scroll_on_a_phone_held_sideways() {
+    for (scene, last) in [("host-key-new", "host-key-reject"), ("host-key-changed", "host-key-trust")] {
+        let mut state = State::default();
+        crate::state::demo::apply_scene(&mut state, scene);
+        let mut app = TestApp::new((860.0, 390.0), state, crate::views::view).touch(true);
+        app.settle();
+        let card = app.key("host-key-dialog").rect;
+        assert!(card[1] >= 0.0, "{scene}: the title is on the screen");
+        app.drag((430.0, 340.0), (430.0, 20.0), 12);
+        app.settle();
+        let button = app.key(last).rect;
+        assert!(button[1] + button[3] <= 390.0, "{scene}: {last} ends at {}", button[1] + button[3]);
+    }
+}
