@@ -101,7 +101,8 @@ pub fn build_terminal_surface(sess: &TerminalSession, state: &State, cx: &Cx<Sta
             if !apply_layout(s, sess_id, metrics, rect) {
                 tx.live_only();
             }
-        });
+        })
+        .on_mount(move |_s: &mut State, tx: &mut Tx| tx.focus_when_shown(gestures::grid_key(sess_id), false));
 
     if cursor.visible
         && let Some(cursor_el) = cursor_element(sess, shape, metrics, hex(theme.cursor))

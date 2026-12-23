@@ -56,13 +56,6 @@ pub fn select_word(sess: &mut TerminalSession, col: u16, row: u16) {
     sess.view.selection = Some(Selection { anchor, head });
 }
 
-/// Selects the whole line (a wrapped one in full) under screen `cell`, and returns it.
-pub fn select_line(sess: &mut TerminalSession, cell: (u16, u16)) -> (TextPos, TextPos) {
-    let span = line_span(&sess.term, cell);
-    sess.view.selection = Some(Selection { anchor: span.0, head: span.1 });
-    span
-}
-
 /// Selects everything, scrollback included.
 pub fn select_all(sess: &mut TerminalSession) {
     let (a, b) = sess.term.text_extent();
