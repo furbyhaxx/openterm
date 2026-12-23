@@ -1,0 +1,1 @@
+Linux only. `src/lib.rs` runs the interactive login shell on a nonblocking PTY; `src/local_shell.rs` in the app attaches it to the SSH event consumer. Keep `pre_exec` async-signal-safe. Always reap on Close and drain final output before Closed. `src/tests.rs` exercises `/bin/sh` on a real PTY.

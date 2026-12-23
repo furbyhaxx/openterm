@@ -3798,6 +3798,7 @@ dependencies = [
  "hobel-kit",
  "jni 0.22.5",
  "openterm-core",
+ "openterm-pty",
  "openterm-ssh",
  "openterm-term",
  "openterm-zellij",
@@ -3827,6 +3828,15 @@ dependencies = [
  "url",
  "uuid",
  "zeroize",
+]
+
+[[package]]
+name = "openterm-pty"
+version = "0.1.1"
+dependencies = [
+ "openterm-ssh",
+ "rustix 1.1.6",
+ "tokio",
 ]
 
 [[package]]
@@ -5938,6 +5948,7 @@ dependencies = [
  "libc",
  "mio",
  "pin-project-lite",
+ "signal-hook-registry",
  "socket2",
  "tokio-macros",
  "windows-link 0.101.0",
