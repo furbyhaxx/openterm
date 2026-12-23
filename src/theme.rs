@@ -56,6 +56,15 @@ pub struct Palette {
     pub key_active_bg: Color,
 }
 
+impl Palette {
+    /// `fill` moved towards the text colour by the share `t`, evenly to the eye.
+    pub fn shaded(&self, fill: Color, t: f32) -> Color {
+        let (from, to) = (fill.to_oklab(), self.text.to_oklab());
+        let mix = |i: usize| from[i] + (to[i] - from[i]) * t;
+        Color::from_oklab([mix(0), mix(1), mix(2), fill.a])
+    }
+}
+
 pub fn hex(rgb: u32) -> Color {
     Color {
         r: srgb_decode(((rgb >> 16) & 0xFF) as f32 / 255.0),

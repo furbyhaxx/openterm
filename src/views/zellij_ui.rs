@@ -9,7 +9,7 @@ use uuid::Uuid;
 use crate::state::{State, TerminalSession};
 use crate::theme::Ui;
 use crate::views::terminal_header::{bar_h, tool_button};
-use crate::views::ui::{badge, border_top, icon_el, mono, pressable, pressable_on, ts, BadgeTone};
+use crate::views::ui::{badge, border_top, icon_el, mono, chosen, pressable, pressable_on, ts, BadgeTone};
 
 pub fn press_action(sid: Uuid, action: ZellijAction) -> impl Fn(&mut State) + 'static {
     move |st: &mut State| st.zellij_run(sid, action.clone())
@@ -112,10 +112,11 @@ fn tab_chip(sid: Uuid, tab: &ZellijTab, ui: &Ui) -> El {
         .justify_center()
         .label(format!("Tab {}", tab.name))
         .checked(active);
+    chip = pressable(chip, ui);
     if active {
-        chip = chip.fill(ui.accent_soft);
+        chip = chosen(chip, ui);
     }
-    pressable(chip, ui)
+    chip
         .on_press(move |st: &mut State| st.zellij_run(sid, ZellijAction::GoToTabById(tab_id)))
         .on_secondary_press(move |st: &mut State, _, _| st.open_zellij_tab_menu(sid, tab_id))
         .child(

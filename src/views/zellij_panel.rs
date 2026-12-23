@@ -8,7 +8,7 @@ use uuid::Uuid;
 
 use crate::state::{State, TerminalSession};
 use crate::theme::Ui;
-use crate::views::ui::{badge, icon_el, mono, pressable, pressable_on, section_label, ts, BadgeTone};
+use crate::views::ui::{badge, icon_el, mono, chosen, pressable, pressable_on, section_label, ts, BadgeTone};
 use crate::views::zellij_ui::{action_chip, mode_word, press_action};
 
 const ROW_H: f32 = 48.0;
@@ -34,10 +34,11 @@ fn pane_row(sid: Uuid, pane: &ZellijPane, ui: &Ui) -> El {
         .radius(10.0)
         .items_center()
         .label(format!("Focus pane {}", pane.display_title()));
+    r = pressable(r, ui);
     if pane.focused {
-        r = r.fill(ui.accent_soft);
+        r = chosen(r, ui);
     }
-    pressable(r, ui)
+    r
         .on_press(move |st: &mut State| st.zellij_focus_pane(sid, &id))
         .child(icon_el(&icons::TERMINAL, 16.0, if pane.focused { ui.accent } else { ui.text_muted }))
         .child(
@@ -62,10 +63,11 @@ fn tab_row(sid: Uuid, tab: &ZellijTab, ui: &Ui) -> El {
         .radius(10.0)
         .items_center()
         .label(format!("Go to tab {}", tab.name));
+    r = pressable(r, ui);
     if tab.active {
-        r = r.fill(ui.accent_soft);
+        r = chosen(r, ui);
     }
-    pressable(r, ui)
+    r
         .on_press(move |st: &mut State| st.zellij_run(sid, ZellijAction::GoToTabById(tab_id)))
         .on_secondary_press(move |st: &mut State, _, _| st.open_zellij_tab_menu(sid, tab_id))
         .child(

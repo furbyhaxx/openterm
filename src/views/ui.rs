@@ -157,8 +157,13 @@ pub fn pressable(e: El, p: &Palette) -> El {
 /// [`pressable`] on a filled element: hover and press shade the fill instead of replacing it.
 pub fn pressable_on(fill: Color, e: El, p: &Palette) -> El {
     pressable(e.fill(fill), p)
-        .hover_fill(fill.mix(p.text, 0.05))
-        .press_fill(fill.mix(p.text, 0.12))
+        .hover_fill(p.shaded(fill, 0.06))
+        .press_fill(p.shaded(fill, 0.12))
+}
+
+/// The look of the chosen one among pressable rows and tabs; it stays while the pointer is on it.
+pub fn chosen(e: El, p: &Palette) -> El {
+    e.fill(p.accent_soft).hover_fill(p.shaded(p.accent_soft, 0.06))
 }
 
 pub fn icon_el(glyph: &'static Icon, size: f32, color: Color) -> El {
@@ -247,7 +252,7 @@ fn button_with(
         .cursor(Cursor::Pointer);
     if let Some(fill) = fill {
         // White labels need the darker shade, dark and light text the one towards the ink.
-        let shade = if ink == ui.accent_text { fill.mix(Color::BLACK, 0.2) } else { fill.mix(ui.text, 0.05) };
+        let shade = if ink == ui.accent_text { fill.mix(Color::BLACK, 0.2) } else { ui.shaded(fill, 0.06) };
         b = b.fill(fill).hover_fill(shade);
     }
     if let Some(glyph) = glyph {
@@ -468,7 +473,9 @@ impl ListRow<'_> {
     /// The row as an element that reacts to the pointer; add `.on_press`.
     pub fn build(self) -> El {
         let ui = self.ui;
-        pressable(self.build_static(), ui)
+        let selected = self.selected;
+        let r = pressable(self.build_static(), ui);
+        if selected { chosen(r, ui) } else { r }
     }
 
     /// The row without hover and press looks, for rows that only show something.

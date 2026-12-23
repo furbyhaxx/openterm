@@ -224,6 +224,7 @@ impl State {
         if hosts.is_empty() || !self.sessions.is_empty() {
             return;
         }
+        self.save_local();
         let text = match hosts.as_slice() {
             [one] => format!("{} was open last time.", self.host_label(*one)),
             many => format!("{} terminals were open last time.", many.len()),

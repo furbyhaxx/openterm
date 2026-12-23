@@ -92,7 +92,7 @@ fn picker(p: &Picker, search: &TextEdit, ui: &Ui) -> Dialog {
         let field = if ui.touch { field } else { field.autofocus() };
         dialog = dialog.child(row().w_full().px(20.0).pb(10.0).child(field));
     }
-    let mut list = col().w_full().px(8.0).pb(12.0);
+    let mut list = col().w_full().px(8.0).pb(12.0).directional_focus();
     let any = !rows.is_empty();
     for (i, item) in rows.into_iter().enumerate() {
         let id = item.id.clone();
@@ -160,7 +160,7 @@ fn actions(a: &ActionSheet, ui: &Ui) -> Dialog {
     if let Some(d) = &a.detail {
         dialog = dialog.description(d.clone());
     }
-    let mut list = col().w_full().px(8.0).pb(12.0);
+    let mut list = col().w_full().px(8.0).pb(12.0).directional_focus();
     for (i, item) in a.items.iter().enumerate() {
         let ink = if item.danger { ui.danger } else { ui.text };
         list = list.child(

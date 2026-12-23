@@ -92,6 +92,21 @@ fn soft_keyboard_text_reaches_the_pty_once() {
 }
 
 #[test]
+fn typing_reaches_the_terminal_after_a_click_on_a_button_around_it() {
+    let mut rig = rig();
+    rig.app.runtime_mut().set_touch_controls(false);
+    rig.app.settle();
+    for button in ["term-tools", "term-tools"] {
+        rig.app.tap_key(button);
+        rig.app.settle();
+        rig.drain();
+        rig.app.type_text("ls ");
+        rig.app.press_key(Key::Enter);
+        assert_eq!(rig.drain().0, b"ls \r");
+    }
+}
+
+#[test]
 fn closing_the_keyboard_drops_the_caret() {
     let mut rig = rig();
     let (x, y) = rig.grid_center();

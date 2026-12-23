@@ -9,7 +9,7 @@ use uuid::Uuid;
 use crate::state::{KeyboardAddonTab, State, TerminalSession, VaultSection};
 use crate::theme::{hex, Ui};
 use crate::views::key_bar::key_grid_panel;
-use crate::views::ui::{button, empty_state, group, icon_el, list_row, mono, pressable, ts, vscroll, Tone};
+use crate::views::ui::{button, empty_state, group, icon_el, list_row, mono, chosen, pressable, ts, vscroll, Tone};
 
 const PANEL_H: f32 = 292.0;
 const SIDEBAR_W: f32 = 292.0;
@@ -32,7 +32,7 @@ fn tab(key: &'static str, glyph: &'static Icon, label: &'static str, active: boo
         ui,
     );
     if active {
-        t = t.fill(ui.accent_soft).hover_fill(ui.accent_soft.mix(ui.text, 0.05));
+        t = chosen(t, ui);
     }
     t.child(icon_el(glyph, 18.0, ink))
         .child(text(label).font(ts(11.0, 600.0)).color(ink))

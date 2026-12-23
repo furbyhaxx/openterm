@@ -16,7 +16,7 @@ use crate::state::sftp_state::{SftpTab, TransferProgress};
 use crate::state::State;
 use crate::theme::Ui;
 use crate::views::ui::{
-    badge, icon_button, icon_el, icon_tile, list_row, mono, pressable, ts, BadgeTone, GUTTER, TOUCH,
+    badge, icon_button, icon_el, icon_tile, list_row, mono, chosen, pressable, ts, BadgeTone, GUTTER, TOUCH,
 };
 
 const PHONE_ROW_H: f32 = 61.0;
@@ -218,10 +218,10 @@ fn table_row(s: &State, ui: &Ui, tab: &SftpTab, r: &Row) -> El {
         .child(cell(size, SIZE_W, ts(13.0, 400.0), ui))
         .child(cell(date_label(entry.modified), DATE_W, ts(13.0, 400.0), ui))
         .child(cell(perms, MODE_W, mono(12.0, 400.0), ui));
-    if selected {
-        line = line.fill(ui.accent_soft);
-    }
     line = pressable(line, ui);
+    if selected {
+        line = chosen(line, ui);
+    }
     if !tab.selecting {
         line = line.child(
             icon_button(format!("file-more/{}", entry.path), &icons::MORE_VERTICAL, format!("Actions for {}", entry.name), ui)

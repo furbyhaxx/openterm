@@ -127,11 +127,11 @@ fn picker_app(chosen: Option<&str>) -> TestApp<State> {
 }
 
 #[test]
-fn a_picker_row_reached_with_tab_is_chosen_with_enter_or_space() {
-    for key in [Key::Enter, Key::Text(" ".into())] {
+fn a_picker_row_reached_with_tab_or_an_arrow_is_chosen_with_enter_or_space() {
+    for (step, key) in [(Key::Tab, Key::Enter), (Key::Down, Key::Text(" ".into()))] {
         let mut app = picker_app(Some("one"));
         app.press_key(Key::Tab);
-        app.press_key(Key::Tab);
+        app.press_key(step);
         app.settle();
         assert!(app.key("pick/two").focus_visible);
         app.press_key(key.clone());

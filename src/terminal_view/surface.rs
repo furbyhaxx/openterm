@@ -2,7 +2,7 @@
 //! selection, link choice, inline images and bell flash, the pill that leads back to live
 //! output, and the gestures wired onto it.
 
-use hobel::{col, el, grid, row, text, Cursor, Cx, Direction, El, ImePurpose, KeyEvent, Spring, SurfaceFit, Tx};
+use hobel::{col, el, grid, row, text, Cursor, Cx, Direction, El, ImePurpose, Spring, SurfaceFit, Tx};
 use hobel_icons as icons;
 use openterm_core::{find_theme, BellMode};
 use openterm_term::terminal::CursorShapeKind;
@@ -11,7 +11,7 @@ use uuid::Uuid;
 use super::metrics::{font_size_of, Metrics};
 use super::rows::{build_rows, Paint};
 use super::view_state::LinkMenu;
-use super::{gestures, input, motion, popup, selection};
+use super::{gestures, motion, popup, selection};
 use crate::state::{ConnectionStatus, State, TerminalSession};
 use crate::theme::{hex, palette, Palette};
 use crate::views::ui::{border_bottom, icon_el, mono, ts, TOUCH};
@@ -70,17 +70,6 @@ pub fn build_terminal_surface(sess: &TerminalSession, state: &State, cx: &Cx<Sta
         .focusable(true)
         .no_focus_ring()
         .label(format!("Terminal {}", sess.title))
-        .on_key(move |s: &mut State, ev: &KeyEvent, tx: &mut Tx| {
-            if gestures::clipboard_chord(ev, 'c') {
-                gestures::copy_selection(s, sess_id, tx);
-                return true;
-            }
-            if gestures::clipboard_chord(ev, 'v') {
-                gestures::paste_clipboard(s, sess_id, tx);
-                return true;
-            }
-            input::handle_key_event(s, sess_id, ev, tx)
-        })
         .on_paste(move |s: &mut State, pasted: &str, _tx: &mut Tx| {
             s.request_paste(sess_id, pasted);
         })

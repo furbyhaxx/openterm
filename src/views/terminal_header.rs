@@ -9,7 +9,7 @@ use crate::state::{ConnectionStatus, KeyboardAddonTab, State, TerminalSession};
 use crate::theme::Ui;
 use crate::views::shell::status_mark;
 use crate::views::ui::{
-    border_bottom, button, enabled, icon_el, pressable, single_input, spinner, ts, Tone, TOUCH,
+    border_bottom, button, enabled, icon_el, chosen, pressable, single_input, spinner, ts, Tone, TOUCH,
 };
 
 /// Height of the bars on a pointer device, where a finger is not the one pressing.
@@ -44,7 +44,7 @@ pub fn tool_button(key: impl Into<String>, glyph: &'static hobel::Icon, label: &
         ui,
     );
     if on {
-        b = b.fill(ui.accent_soft).hover_fill(ui.accent_soft.mix(ui.text, 0.05));
+        b = chosen(b, ui);
     }
     b.child(icon_el(glyph, 20.0, if on { ui.accent } else { ui.text_muted }))
 }

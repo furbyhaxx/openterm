@@ -5,7 +5,7 @@ use hobel::{Ime, Key, KeyEvent, Tx};
 use openterm_term::{encode_key_bytes, ExtraKey, KeyModState};
 use uuid::Uuid;
 
-use super::motion;
+use super::{gestures, motion};
 use crate::state::{State, TerminalSession};
 
 const BACKSPACE: u8 = 0x7f;
@@ -23,22 +23,29 @@ pub fn send_input(sess: &mut TerminalSession, bytes: Vec<u8>) {
     sess.view.selection = None;
 }
 
-/// Window-wide keymap hook: while the soft keyboard is up its keys belong to the terminal even
-/// when focus sits on a key-bar button, but never when a text field is being edited or a modal
-/// covers the terminal.
+/// Window-wide keymap hook: while a terminal shows, keys belong to it, also after a click on one
+/// of the buttons around it. Text fields and whatever covers the terminal keep theirs.
 pub fn on_key_capture(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
-    let modal = s.overlay.is_open()
+    let covered = s.overlay.is_open()
         || s.page().is_some()
         || s.host_key_prompt.is_some()
         || s.password_prompt.is_some()
         || s.library.snippets.prompt.is_some();
-    if !s.soft_keyboard || modal || tx.text_focused() {
+    if covered || tx.text_focused() {
         return false;
     }
-    match s.active_session {
-        Some(id) => handle_key_event(s, id, ev, tx),
-        None => false,
+    let Some(id) = s.active_session else {
+        return false;
+    };
+    if gestures::clipboard_chord(ev, 'c') {
+        gestures::copy_selection(s, id, tx);
+        return true;
     }
+    if gestures::clipboard_chord(ev, 'v') {
+        gestures::paste_clipboard(s, id, tx);
+        return true;
+    }
+    handle_key_event(s, id, ev, tx)
 }
 
 /// Sends one key event to session `sess_id`; false when the key means nothing to a terminal.
