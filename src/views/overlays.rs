@@ -15,6 +15,9 @@ const SHEET_W: f32 = 440.0;
 const PICKER_LIST_H: f32 = 420.0;
 
 pub fn mount(s: &State, ui: &Ui, cx: &mut Cx<State>) {
+    // Hobel wraps the view in a new root once something is mounted here, and every scrolled list
+    // behind it would start at the top again. With this it is always wrapped.
+    cx.push_overlay(el().key("overlay-anchor"));
     let dialog = match &s.overlay {
         Overlay::None => return,
         Overlay::Confirm(c) => confirm(c, ui),
@@ -94,6 +97,8 @@ fn picker(p: &Picker, search: &TextEdit, ui: &Ui) -> Dialog {
     }
     let mut list = col().w_full().px(8.0).pb(12.0).directional_focus();
     let any = !rows.is_empty();
+    // By touch the focus goes to a row, since a focused search field opens the soft keyboard.
+    let first = rows.iter().position(|i| p.selected.as_ref() == Some(&i.id)).unwrap_or(0);
     for (i, item) in rows.into_iter().enumerate() {
         let id = item.id.clone();
         let selected = p.selected.as_ref() == Some(&item.id);
@@ -122,6 +127,9 @@ fn picker(p: &Picker, search: &TextEdit, ui: &Ui) -> Dialog {
         )
         .focus_ring(2.0, -2.0, ui.accent)
         .on_press_tx(move |s: &mut State, tx| s.overlay_pick(&id, tx));
+        if ui.touch && i == first {
+            r = r.autofocus();
+        }
         if p.searchable && !ui.touch && i == p.cursor {
             r = r.fill(ui.surface_pressed);
         }

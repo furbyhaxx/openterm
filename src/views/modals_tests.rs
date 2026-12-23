@@ -140,3 +140,31 @@ fn a_picker_row_reached_with_tab_or_an_arrow_is_chosen_with_enter_or_space() {
         assert_eq!(said, ["two"], "{key:?}");
     }
 }
+
+#[test]
+fn a_page_keeps_its_place_behind_a_question() {
+    let mut app = scene_app("host-edit-open", |_| {});
+    app.tap_key("he-label");
+    app.type_text("x");
+    app.settle();
+    app.drag((195.0, 700.0), (195.0, 300.0), 12);
+    app.settle();
+    let place = |app: &TestApp<State>| app.key("he-pin").rect[1];
+    let before = place(&app);
+    app.press_back();
+    app.settle();
+    assert_eq!(place(&app), before, "behind the question");
+    app.tap_key("overlay-cancel");
+    app.settle();
+    assert_eq!(place(&app), before, "after it");
+}
+
+#[test]
+fn a_picker_opened_by_touch_leaves_the_keyboard_closed() {
+    let mut app = scene_app("host-edit-open", |_| {});
+    app.tap_key("he-signin");
+    app.settle();
+    assert!(app.state().overlay.is_open());
+    let focused = app.elements().into_iter().find(|e| e.focused).and_then(|e| e.key);
+    assert!(focused.is_some_and(|k| k.starts_with("pick/")), "a row has the focus, the search field has not");
+}
