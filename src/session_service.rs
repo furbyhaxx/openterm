@@ -47,6 +47,27 @@ pub fn transfer(cancel: impl FnOnce() + Send + 'static) -> Registration {
     }
 }
 
+pub(crate) async fn during_transfer<T>(
+    upload: impl Future<Output = Result<T, openterm_ssh::SshError>>,
+) -> Result<T, openterm_ssh::SshError> {
+    #[cfg(not(any(test, target_os = "android")))]
+    {
+        upload.await
+    }
+    #[cfg(any(test, target_os = "android"))]
+    {
+        let (cancel, cancelled) = tokio::sync::oneshot::channel();
+        let _entry = transfer(move || {
+            let _ = cancel.send(());
+        });
+        tokio::select! {
+            biased;
+            _ = cancelled => Err(openterm_ssh::SshError::Closed),
+            result = upload => result,
+        }
+    }
+}
+
 /// Forward whose notification registration follows the lifetime of the listener.
 pub struct ManagedForward {
     handle: Arc<ForwardHandle>,
@@ -220,12 +241,14 @@ async fn notification_cancels_without_a_ui_frame_and_prevents_reconnect() {
         },
     ));
     started.await.unwrap();
-    let (cancel, cancelled) = tokio::sync::oneshot::channel();
-    let _guard = transfer(move || {
-        let _ = cancel.send(());
-    });
+    let (sending, uploading) = tokio::sync::oneshot::channel();
+    let upload = tokio::spawn(during_transfer::<()>(async move {
+        sending.send(()).unwrap();
+        std::future::pending().await
+    }));
+    uploading.await.unwrap();
     registry::disconnect_all();
-    cancelled.await.unwrap();
+    std::assert_matches!(upload.await.unwrap(), Err(openterm_ssh::SshError::Closed));
     std::assert_matches!(
         rx.recv().await,
         Some(SshEvent::Closed {

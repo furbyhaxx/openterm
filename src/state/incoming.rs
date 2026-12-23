@@ -144,10 +144,10 @@ impl State {
         let spec = self.build_connect_spec(&host, 80, 24);
         self.notify(format!("Uploading {name}"));
         rt.spawn(async move {
-            let uploaded = async {
+            let uploaded = crate::session_service::during_transfer(async {
                 let client = SftpClient::connect(&spec).await?;
                 client.upload_temp_file(&name, &bytes).await
-            }
+            })
             .await;
             handle.update_if(move |s, _| {
                 match uploaded {
