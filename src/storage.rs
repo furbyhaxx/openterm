@@ -57,6 +57,8 @@ pub struct LocalState {
     pub open_hosts: Vec<Uuid>,
     /// The version whose changes the user has already seen.
     pub seen_version: String,
+    /// What the file browser remembers on this device.
+    pub files: crate::state::sftp_state::FilesLocal,
 }
 
 #[derive(Default)]

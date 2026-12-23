@@ -9,6 +9,13 @@ pub mod notify;
 pub mod overlays;
 pub mod pages;
 pub mod sftp_actions;
+pub mod sftp_demo;
+pub mod sftp_format;
+pub mod sftp_menus;
+pub mod sftp_ops;
+pub mod sftp_preview;
+pub mod sftp_state;
+pub mod sftp_transfers;
 pub mod shortcuts;
 pub mod ssh_actions;
 pub mod types;
@@ -21,7 +28,7 @@ use std::sync::Arc;
 use chrono::Utc;
 use hobel::{AppHandle, TextEdit};
 use openterm_core::Vault;
-use openterm_ssh::TransferProgress;
+pub use sftp_state::{Files, SftpTab, TransferProgress};
 use uuid::Uuid;
 
 use crate::storage::{LocalState, Storage};
@@ -61,9 +68,8 @@ pub struct State {
     pub sessions: Vec<TerminalSession>,
     pub active_session: Option<Uuid>,
     pub sftp_tabs: Vec<SftpTab>,
-    pub sftp_clients: HashMap<Uuid, Arc<tokio::sync::Mutex<Option<openterm_ssh::SftpClient>>>>,
     pub active_sftp_tab: usize,
-    pub sftp_view_mode: SftpViewMode,
+    pub files: Files,
     pub transfers: Vec<TransferProgress>,
     pub active_forwards: Vec<ActiveForward>,
     pub host_editor: Option<HostEditorDraft>,
@@ -121,9 +127,8 @@ impl Default for State {
             sessions: Vec::new(),
             active_session: None,
             sftp_tabs: Vec::new(),
-            sftp_clients: HashMap::new(),
             active_sftp_tab: 0,
-            sftp_view_mode: SftpViewMode::Browser,
+            files: Files::default(),
             transfers: Vec::new(),
             active_forwards: Vec::new(),
             host_editor: None,
@@ -209,16 +214,6 @@ impl State {
                     .map(|s| s.id);
             }
             self.remember_open_hosts();
-        }
-    }
-
-    pub fn close_sftp_tab(&mut self, tab_id: Uuid) {
-        self.sftp_clients.remove(&tab_id);
-        if let Some(pos) = self.sftp_tabs.iter().position(|t| t.id == tab_id) {
-            self.sftp_tabs.remove(pos);
-            if self.active_sftp_tab >= self.sftp_tabs.len() && !self.sftp_tabs.is_empty() {
-                self.active_sftp_tab = self.sftp_tabs.len() - 1;
-            }
         }
     }
 }

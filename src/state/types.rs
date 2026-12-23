@@ -3,10 +3,7 @@ use std::collections::HashMap;
 use chrono::{DateTime, Utc};
 use hobel::Pixels;
 use openterm_core::{HostOsIcon, KnownHostEntry, PortForwardRule, ZellijPolicy};
-use openterm_ssh::{
-    HostKeyPromptInfo, HostKeyVerdict, PasswordPromptInfo, SftpEntry, SshCommand,
-    TransferProgress,
-};
+use openterm_ssh::{HostKeyPromptInfo, HostKeyVerdict, PasswordPromptInfo, SshCommand};
 use openterm_term::{KeyModState, OpenTerm};
 use openterm_zellij::ZellijState;
 use tokio::sync::{mpsc, oneshot};
@@ -191,32 +188,6 @@ impl TerminalSession {
     }
 }
 
-#[derive(Clone, Debug)]
-pub struct SftpTab {
-    pub id: Uuid,
-    pub host_id: Uuid,
-    pub title: String,
-    pub current_path: String,
-    pub entries: Vec<SftpEntry>,
-    pub loading: bool,
-    pub error: Option<String>,
-    pub preview_path: Option<String>,
-    pub preview_text: String,
-    pub preview_truncated: bool,
-    pub editing: bool,
-    pub filter: String,
-    pub new_dir_open: bool,
-    pub new_dir_name: String,
-    pub rename_target: Option<String>,
-}
-
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum SftpViewMode {
-    #[default]
-    Browser,
-    Transfers,
-}
-
 pub struct ActiveForward {
     pub rule: PortForwardRule,
     pub handle: Option<crate::session_service::ManagedForward>,
@@ -323,17 +294,4 @@ pub fn make_known_host(info: &HostKeyPromptInfo) -> KnownHostEntry {
         fingerprint_sha256: info.fingerprint_sha256.clone(),
         trusted_at: Utc::now(),
     }
-}
-
-pub fn transfers_summary(transfers: &[TransferProgress]) -> (usize, usize) {
-    let active = transfers
-        .iter()
-        .filter(|t| {
-            matches!(
-                t.status,
-                openterm_ssh::TransferStatus::Queued | openterm_ssh::TransferStatus::Running
-            )
-        })
-        .count();
-    (active, transfers.len())
 }
