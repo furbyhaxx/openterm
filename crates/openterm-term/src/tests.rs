@@ -3,13 +3,13 @@ use base64::Engine as _;
 use super::*;
 
 #[test]
-fn parses_ansi_colors_and_search() {
+fn parses_ansi_colors() {
     let mut term = OpenTerm::new(40, 10, 500);
     term.feed(b"\x1b[32mhello\x1b[0m world\r\nsecond line");
     assert!(term.dump_text().contains("hello world"));
-    let hits = term.search("SECOND");
-    assert_eq!(hits.len(), 1);
-    assert_eq!(hits[0].start_col, 0);
+    let cells = term.row_cells(0);
+    assert_eq!(cells[0].fg, crate::terminal::CellColor::Ansi(2));
+    assert_eq!(cells[6].fg, crate::terminal::CellColor::DefaultFg);
 }
 
 #[test]
@@ -65,6 +65,9 @@ fn paste_strips_nested_end_marker() {
     assert!(text.starts_with("\x1b[200~"));
     assert!(text.ends_with("\x1b[201~"));
     assert_eq!(text.matches("\x1b[201~").count(), 1);
+
+    let plain = String::from_utf8(encode_paste("a\x1b[200~b\x1b[201~;rm -rf /", false)).unwrap();
+    assert_eq!(plain, "ab;rm -rf /", "an unbracketed paste cannot carry the markers either");
 }
 
 #[test]
