@@ -210,7 +210,7 @@ fn preview_view(s: &State, preview: &crate::state::settings_ui::BackupPreview, u
             .key("backup-preview")
             .w_full()
             .gap(8.0)
-            .child(section_label(&format!("{} will change", "This vault"), ui))
+            .child(section_label("This vault will change", ui))
             .child(group(list, ui)),
         group(
             vec![switch_row(

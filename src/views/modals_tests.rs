@@ -62,6 +62,7 @@ fn open_host_key(scene: &str) -> (TestApp<State>, oneshot::Receiver<HostKeyVerdi
 #[test]
 fn a_changed_host_key_is_only_trusted_by_an_explicit_tap() {
     let (mut app, mut answer) = open_host_key("host-key-changed");
+    let known = app.state().vault.known_hosts.len();
     for key in ["host-key-reject", "host-key-once", "host-key-trust"] {
         assert!(app.find_key(key).is_some(), "{key}");
     }
@@ -75,20 +76,21 @@ fn a_changed_host_key_is_only_trusted_by_an_explicit_tap() {
     app.press_key(Key::Escape);
     app.settle();
     assert_eq!(answer.try_recv(), Ok(HostKeyVerdict::Reject), "Escape refuses the key");
-    assert!(app.state().vault.known_hosts.is_empty());
+    assert_eq!(app.state().vault.known_hosts.len(), known, "nothing was saved");
 }
 
 #[test]
 fn trusting_a_new_host_once_saves_nothing_and_trust_and_save_remembers_it() {
     let (mut app, mut answer) = open_host_key("host-key-new");
+    let known = app.state().vault.known_hosts.len();
     app.tap_key("host-key-once");
     assert_eq!(answer.try_recv(), Ok(HostKeyVerdict::TrustOnce));
-    assert!(app.state().vault.known_hosts.is_empty(), "once means this connection only");
+    assert_eq!(app.state().vault.known_hosts.len(), known, "once means this connection only");
 
     let (mut app, mut answer) = open_host_key("host-key-new");
     app.tap_key("host-key-trust");
     assert_eq!(answer.try_recv(), Ok(HostKeyVerdict::TrustAndRemember));
-    assert_eq!(app.state().vault.known_hosts.len(), 1);
+    assert_eq!(app.state().vault.known_hosts.len(), known + 1);
 }
 
 #[test]

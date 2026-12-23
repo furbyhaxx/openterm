@@ -19,6 +19,9 @@ fn open_section(app: &mut TestApp<State>, title: &str) {
     app.settle();
 }
 
+/// A section, a name for the failure message, the tap and what it reads from the saved settings.
+type Case = (&'static str, &'static str, Tap, fn(&AppSettings) -> String);
+
 enum Tap {
     Key(&'static str),
     Segment(&'static str, usize),
@@ -53,7 +56,7 @@ fn the_phone_lists_the_sections_and_each_opens_its_own_page_with_a_way_back() {
 
 #[test]
 fn every_setting_a_user_can_tap_changes_what_is_saved() {
-    let cases: [(&str, &str, Tap, fn(&AppSettings) -> String); 14] = [
+    let cases: [Case; 14] = [
         ("Appearance", "appearance", Tap::Key("set-appearance/light"), |s| format!("{:?}", s.appearance)),
         ("Terminal", "font size", Tap::Key("set-font-plus"), |s| s.terminal_font_size.to_string()),
         ("Terminal", "cursor shape", Tap::Segment("set-cursor", 1), |s| format!("{:?}", s.cursor_style)),
