@@ -12,24 +12,28 @@ use crate::state::pages::Page;
 use crate::state::State;
 use crate::storage::{KeyHome, Opened, Storage};
 
-struct Dir(PathBuf);
+struct Dir(PathBuf, std::cell::OnceCell<Arc<Storage>>);
 
 impl Dir {
     fn new() -> Self {
         let dir = std::env::temp_dir().join(format!("openterm-logs-{}", Uuid::new_v4()));
         std::fs::create_dir_all(&dir).unwrap();
-        Self(dir)
+        Self(dir, std::cell::OnceCell::new())
     }
 
     fn storage(&self) -> Arc<Storage> {
         let (storage, opened) = Storage::open(self.0.clone(), KeyHome::File, |e| panic!("save failed: {e}"));
         assert!(matches!(opened, Opened::Empty));
-        Arc::new(storage)
+        Arc::clone(self.1.get_or_init(|| Arc::new(storage)))
     }
 }
 
 impl Drop for Dir {
     fn drop(&mut self) {
+        // A save still on its way would bring the folder back.
+        if let Some(storage) = self.1.get() {
+            storage.flush();
+        }
         let _ = std::fs::remove_dir_all(&self.0);
     }
 }
