@@ -18,9 +18,10 @@ audit:
 apk-emu:
     hobel build apk --abi x86_64
 
-# Build Android release APK (arm64-v8a + x86_64).
+# Build the Android release APKs, one for phones (arm64-v8a) and one for the emulator (x86_64).
 apk-release:
-    hobel build apk --abi all --release
+    hobel build apk --abi arm64-v8a --release
+    hobel build apk --abi x86_64 --release
 
 # Preview desktop mobile shell.
 run-phone:

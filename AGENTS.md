@@ -23,7 +23,7 @@ Rust/Hobel SSH client and terminal for Android and Linux with Termius-style UI/U
 - Don't run `cargo fmt` on the tree: it is not rustfmt-formatted, a run rewrites every file. Match the lines around you.
 - Demo and test data uses neutral names (`atlas`, `storage`, `10.0.0.x`), never real hosts of the owner: scenes end up in public pictures.
 - Every screen state gets a scene in `src/state/demo.rs`; pictures: `--scene NAME --mobile phone --theme light --settle --snap out.png`.
-- New version: bump `Cargo.toml` (workspace), `Hobel.toml` (`version`, `build_number`) and `AndroidManifest.xml` (`versionName`, `versionCode`) together. Release assets: `openterm-arm64-v8a.apk`, `openterm-x86_64.apk`, `openterm-linux-x86_64`; the updater finds them by these names and reads `<sha256>  <asset>` lines from the notes.
+- New version: bump `Cargo.toml` (workspace), `Hobel.toml` (`version`, `build_number`) and `AndroidManifest.xml` (`versionName`, `versionCode`) together. Build with `just apk-release` and `cargo build --release -p openterm`, then `strip` the Linux binary. Release assets: `openterm-arm64-v8a.apk`, `openterm-x86_64.apk`, `openterm-linux-x86_64`; the updater finds them by these names and reads `<sha256>  <asset>` lines from the notes.
 
 ## Checks
 
@@ -31,4 +31,4 @@ Rust/Hobel SSH client and terminal for Android and Linux with Termius-style UI/U
 - `just check-pins`
 - `just audit`
 - `just test`
-- `just apk-emu` (x86_64 debug APK) / `just apk-release` (arm64-v8a + x86_64 release APK)
+- `just apk-emu` (x86_64 debug APK) / `just apk-release` (release APKs, one for arm64-v8a and one for x86_64)
