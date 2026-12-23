@@ -43,6 +43,48 @@ impl Confirm {
     }
 }
 
+type Submit = Rc<dyn Fn(&mut State, String, &mut Tx)>;
+
+/// Asks for one line of text, such as a new name.
+#[derive(Clone)]
+pub struct Prompt {
+    pub title: String,
+    pub label: String,
+    pub placeholder: String,
+    pub confirm_label: String,
+    initial: String,
+    run: Submit,
+}
+
+impl Prompt {
+    pub fn new(
+        title: impl Into<String>,
+        label: impl Into<String>,
+        confirm_label: impl Into<String>,
+        run: impl Fn(&mut State, String, &mut Tx) + 'static,
+    ) -> Self {
+        Self {
+            title: title.into(),
+            label: label.into(),
+            placeholder: String::new(),
+            confirm_label: confirm_label.into(),
+            initial: String::new(),
+            run: Rc::new(run),
+        }
+    }
+
+    pub fn placeholder(mut self, placeholder: impl Into<String>) -> Self {
+        self.placeholder = placeholder.into();
+        self
+    }
+
+    /// The text to start from; it is selected, so typing replaces it.
+    pub fn initial(mut self, text: impl Into<String>) -> Self {
+        self.initial = text.into();
+        self
+    }
+}
+
 /// One row of a [`Picker`].
 #[derive(Clone)]
 pub struct PickItem {
@@ -240,6 +282,7 @@ pub enum Overlay {
     #[default]
     None,
     Confirm(Confirm),
+    Prompt(Prompt),
     Picker(Picker),
     Actions(ActionSheet),
 }
@@ -253,6 +296,23 @@ impl Overlay {
 impl State {
     pub fn ask_confirm(&mut self, confirm: Confirm) {
         self.overlay = Overlay::Confirm(confirm);
+    }
+
+    pub fn ask_text(&mut self, prompt: Prompt) {
+        self.prompt_text = TextEdit::new(&prompt.initial);
+        self.prompt_text.set_selection(0, prompt.initial.len());
+        self.overlay = Overlay::Prompt(prompt);
+    }
+
+    /// Runs the prompt with the trimmed text; empty text keeps it open.
+    pub(crate) fn overlay_submit(&mut self, tx: &mut Tx) {
+        let text = self.prompt_text.text.trim().to_owned();
+        if text.is_empty() {
+            return;
+        }
+        if let Overlay::Prompt(p) = std::mem::take(&mut self.overlay) {
+            (p.run)(self, text, tx);
+        }
     }
 
     /// Opens on the current value.

@@ -7,6 +7,7 @@ use openterm_ssh::{SftpEntry, TransferDirection, TransferProgress, TransferStatu
 use openterm_zellij::{ZellijInputMode, ZellijPane, ZellijSession, ZellijTab};
 use uuid::Uuid;
 
+use super::overlays::Prompt;
 use super::types::{ConnectionStatus, MainTab, SftpTab, TerminalSession, VaultSection};
 use super::{State, VaultGate};
 
@@ -39,6 +40,11 @@ pub const SCENES: &[(&str, fn(&mut State))] = &[
     ("confirm", |s| {
         sample(s);
         s.ask_start_fresh();
+    }),
+    ("prompt", |s| {
+        sample(s);
+        let rename = Prompt::new("Rename group", "Name", "Rename", |_, _, _| {});
+        s.ask_text(rename.initial("Homelab"));
     }),
     ("palette", |s| {
         sample(s);

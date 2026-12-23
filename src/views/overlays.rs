@@ -5,10 +5,10 @@ use hobel::{col, el, row, text, Cx, El, LiveRegion, TextEdit};
 use hobel_kit::{Dialog, TextInput};
 
 use crate::state::notify::{Notice, NoticeKind};
-use crate::state::overlays::{ActionSheet, Confirm, Overlay, Picker};
+use crate::state::overlays::{ActionSheet, Confirm, Overlay, Picker, Prompt};
 use crate::state::State;
 use crate::theme::Ui;
-use crate::views::ui::{button, icon_el, mono, pressable, ts, vscroll, Tone, CONTROL_H, GUTTER};
+use crate::views::ui::{button, enabled, form_field, icon_el, mono, pressable, ts, vscroll, Tone, CONTROL_H, GUTTER};
 
 const SHEET_W: f32 = 440.0;
 /// A picker list scrolls inside the sheet beyond this height.
@@ -18,6 +18,7 @@ pub fn mount(s: &State, ui: &Ui, cx: &mut Cx<State>) {
     let dialog = match &s.overlay {
         Overlay::None => return,
         Overlay::Confirm(c) => confirm(c, ui),
+        Overlay::Prompt(p) => prompt(p, &s.prompt_text, ui),
         Overlay::Picker(p) => picker(p, &s.picker_search, ui),
         Overlay::Actions(a) => actions(a, ui),
     };
@@ -35,23 +36,38 @@ fn confirm(c: &Confirm, ui: &Ui) -> Dialog {
     let tone = if c.danger { Tone::Danger } else { Tone::Primary };
     Dialog::new("confirm", c.title.clone())
         .description(c.body.clone())
-        .footer(
-            row()
-                .w_full()
-                .px(20.0)
-                .pb(20.0)
-                .gap(10.0)
-                .child(
-                    button("confirm-cancel", "Cancel", Tone::Neutral, ui)
-                        .grow(1.0)
-                        .on_press(|s: &mut State| s.close_overlay()),
-                )
-                .child(
-                    button("confirm-ok", c.confirm_label.clone(), tone, ui)
-                        .grow(1.0)
-                        .on_press_tx(|s: &mut State, tx| s.overlay_confirm(tx)),
-                ),
+        .footer(footer(
+            button("confirm-ok", c.confirm_label.clone(), tone, ui)
+                .on_press_tx(|s: &mut State, tx| s.overlay_confirm(tx)),
+            ui,
+        ))
+}
+
+fn prompt(p: &Prompt, edit: &TextEdit, ui: &Ui) -> Dialog {
+    let field = form_field("prompt-text", p.label.clone(), edit, ui, |s| &mut s.prompt_text)
+        .placeholder(p.placeholder.clone())
+        .input(|i| i.on_submit(|s: &mut State, tx| s.overlay_submit(tx)))
+        .build();
+    let ready = !edit.text.trim().is_empty();
+    let save = button("prompt-ok", p.confirm_label.clone(), Tone::Primary, ui)
+        .on_press_tx(|s: &mut State, tx| s.overlay_submit(tx));
+    Dialog::new("prompt", p.title.clone())
+        .child(col().w_full().px(20.0).pb(20.0).child(field))
+        .footer(footer(enabled(save, ready), ui))
+}
+
+fn footer(action: El, ui: &Ui) -> El {
+    row()
+        .w_full()
+        .px(20.0)
+        .pb(20.0)
+        .gap(10.0)
+        .child(
+            button("overlay-cancel", "Cancel", Tone::Neutral, ui)
+                .grow(1.0)
+                .on_press(|s: &mut State| s.close_overlay()),
         )
+        .child(action.grow(1.0))
 }
 
 fn picker(p: &Picker, search: &TextEdit, ui: &Ui) -> Dialog {
