@@ -1,6 +1,7 @@
 use hobel::test::{A11yIssue, A11yIssueKind, By, TestApp};
 use openterm_core::AppSettings;
 
+use super::about::notes_opening;
 use crate::state::demo::apply_scene;
 use crate::state::State;
 
@@ -130,6 +131,7 @@ fn every_settings_screen_is_usable_with_a_finger_and_a_screen_reader() {
         "settings-backup",
         "settings-about",
         "settings-about-update",
+        "settings-about-ready",
         "settings-themes",
         "settings-key-bar",
         "backup-export",
@@ -145,6 +147,27 @@ fn every_settings_screen_is_usable_with_a_finger_and_a_screen_reader() {
             assert!(issues.is_empty(), "{scene} on a {kind}: {issues:#?}");
         }
     }
+}
+
+#[test]
+fn release_notes_are_drawn_without_their_markdown_marks() {
+    let mut app = TestApp::phone(scene_state("settings-about-ready"), crate::views::view);
+    app.settle();
+    assert!(app.find_text("Your hosts, keys and snippets stay.").is_some());
+    for mark in ["**", "##", "](", "`"] {
+        assert!(app.find_text(mark).is_none(), "{mark} is on the screen");
+    }
+}
+
+#[test]
+fn long_release_notes_end_at_a_whole_line_with_no_heading_left_alone() {
+    let bullet = format!("- **{}**", "b".repeat(300));
+    let notes = format!("Intro.\n\n## New\n\n{bullet}\n\n## Fixed\n\n{bullet}\n");
+    assert_eq!(notes_opening(&notes), format!("Intro.\n\n## New\n\n{bullet}"));
+
+    let one_long_line = "ü".repeat(2000);
+    assert_eq!(notes_opening(&format!("{one_long_line}\nmore")), one_long_line);
+    assert_eq!(notes_opening("\n## Only a heading\n"), "");
 }
 
 /// The a11y issues of a screen. A kit text field takes the press on its 48 pt box; the editor

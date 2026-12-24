@@ -102,11 +102,28 @@ pub(super) fn about(s: &mut State) {
     s.updater.status = UpdateStatus::UpToDate;
 }
 
+const RELEASE_NOTES: &str = "\
+Backups you can merge, a sync page that says what it does and a new key bar editor.
+
+**Install over 0.2.1.** Your hosts, keys and snippets stay.
+
+## New
+
+- **Backups**: merge one into what you have, or replace everything.
+- **Key bar**: drag the keys where you want them. [The guide](https://github.com/furbyhaxx/openterm#read-on) shows how.
+- `ssh://` links ask before they connect.
+
+## Fixed
+
+- Sync says which device changed a host last, and what it changed.
+- A terminal that was closed on the server says so.
+";
+
 fn release() -> ReleaseInfo {
     ReleaseInfo {
         version: "0.3.0".into(),
         tag: "v0.3.0".into(),
-        notes: "Backups you can merge, a sync page that says what it does and a new key bar editor.".into(),
+        notes: RELEASE_NOTES.into(),
         html_url: "https://github.com/furbyhaxx/openterm/releases/tag/v0.3.0".into(),
         asset_name: "openterm-0.3.0.apk".into(),
         download_url: String::new(),

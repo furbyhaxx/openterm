@@ -1,8 +1,8 @@
 //! About: the version, where updates stand, and where to find the source and the licence.
 
-use hobel::{col, row, text, El, Tx};
+use hobel::{col, row, text, Color, El, Tx};
 use hobel_icons as icons;
-use hobel_kit::Progress;
+use hobel_kit::{Markdown, MarkdownStyle, Progress};
 
 use crate::state::State;
 use crate::theme::Ui;
@@ -12,8 +12,8 @@ use crate::views::ui::{
     button, callout, card, group, icon_el, list_row, ListRow, section_label, spinner, switch_row, ts, BadgeTone, Tone,
 };
 
-/// Longest stretch of release notes shown before a link takes over.
-const NOTES_CHARS: usize = 320;
+/// Release notes end at the last whole line within this many characters; the link below has the rest.
+const NOTES_CHARS: usize = 480;
 
 pub fn body(s: &State, ui: &Ui) -> Vec<El> {
     let notes_url = s
@@ -80,6 +80,46 @@ pub fn body(s: &State, ui: &Ui) -> Vec<El> {
             ui,
         ),
     ]
+}
+
+/// The start of the release notes in whole lines: no Markdown mark is cut in two and no heading stands
+/// without its text.
+pub(super) fn notes_opening(notes: &str) -> &str {
+    let (mut chars, mut read, mut end) = (0, 0, 0);
+    for line in notes.split_inclusive('\n') {
+        chars += line.chars().count();
+        if end > 0 && chars > NOTES_CHARS {
+            break;
+        }
+        read += line.len();
+        if !line.trim().is_empty() && !line.starts_with('#') {
+            end = read;
+        }
+    }
+    notes[..end].trim()
+}
+
+/// The opening of the notes. Links are plain words: too small for a finger, and the row below opens the page.
+fn release_notes(notes: &str, ui: &Ui) -> Option<El> {
+    let opening = notes_opening(notes);
+    if opening.is_empty() {
+        return None;
+    }
+    let more = if opening.len() < notes.trim().len() { "\n\n…" } else { "" };
+    let title = ts(13.0, 600.0);
+    let style = (1..=3)
+        .fold(MarkdownStyle::from_kit(&ui.k), |style, level| {
+            style.heading_font(level, title).heading_margin(level, 8.0, 4.0)
+        })
+        .body_font(ts(13.0, 400.0))
+        .text(ui.text_muted)
+        .strong_color(ui.text)
+        .heading_color(ui.text)
+        .link(ui.text_muted)
+        .link_underline(Color::TRANSPARENT)
+        .paragraph_margin(0.0, 8.0)
+        .list(20.0, 4.0);
+    Some(Markdown::new(format!("{opening}{more}")).style(style).build(&ui.k))
 }
 
 fn megabytes(bytes: u64) -> String {
@@ -156,11 +196,8 @@ fn update_card(s: &State, ui: &Ui) -> El {
                 ui,
             ));
             if let Some(staged) = &u.staged {
-                let notes = staged.release.notes.trim();
-                if !notes.is_empty() {
-                    let shown: String = notes.chars().take(NOTES_CHARS).collect();
-                    let more = if notes.chars().count() > NOTES_CHARS { "…" } else { "" };
-                    c = c.child(text(format!("{shown}{more}")).font(ts(13.0, 400.0)).color(ui.text_muted).wrap());
+                if let Some(notes) = release_notes(&staged.release.notes, ui) {
+                    c = c.child(notes);
                 }
                 if staged.permission_needed {
                     c = c.child(callout(
